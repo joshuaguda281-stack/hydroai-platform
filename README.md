@@ -1,0 +1,192 @@
+# HydroAI Groundwater Siting
+
+HydroAI is a research and planning application for exploring potential borehole
+sites. It combines an interactive map, a FastAPI analysis service, optional
+PostGIS borehole and fault data, terrain inputs, rainfall data, and optional
+vertical electrical sounding (VES) measurements.
+
+The results are estimates for preliminary planning, not a substitute for a
+qualified hydrogeological survey, geophysical interpretation, water-quality
+testing, or regulatory approval.
+
+## Features
+
+- Search for a place or select a location on a satellite map.
+- Estimate groundwater feasibility, drilling depth, static water level, and
+  indicative drilling costs in Kenyan shillings.
+- Include nearby borehole and fault-line records from PostGIS when available.
+- Use an included trained model when its artifact is compatible; otherwise use
+  the built-in spatial estimator.
+- Show rainfall outlook and recent rainfall from Open-Meteo, with an offline
+  coordinate-based approximation when the service is unavailable.
+- Upload a VES CSV and view its interpreted layers.
+- Review the API interactively at `/docs`.
+
+## Requirements
+
+- Python 3.11 or newer
+- Node.js and npm (compatible with the Vite version in `frontend/package.json`)
+- PostgreSQL with the PostGIS extension for local borehole/fault data
+
+The API can run without a configured database, DEM GeoTIFF, or internet
+connection, but those missing inputs reduce the analysis to fallback estimates.
+
+## Quick start
+
+### 1. Start the API
+
+```bash
+cd backend
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+cp .env.example .env
+```
+
+Edit `backend/.env` as needed, then export its values and start the service:
+
+```bash
+set -a
+source .env
+set +a
+uvicorn main:app --reload --host 0.0.0.0 --port 8000
+```
+
+The API is available at <http://localhost:8000>; interactive API
+documentation is at <http://localhost:8000/docs>.
+
+### 2. Start the web app
+
+In another terminal:
+
+```bash
+cd frontend
+npm ci
+cp .env.example .env.local
+npm run dev
+```
+
+Open the local URL printed by Vite. The default frontend API address is
+`http://localhost:8000/analyze-site`; set `VITE_API_URL` in
+`frontend/.env.local` if the API is hosted elsewhere.
+
+## Database setup (optional)
+
+Set `HYDROAI_DB_DSN` in `backend/.env` to a PostgreSQL database with permission
+to install PostGIS. In a shell where `HYDROAI_DB_DSN` is set, initialize the
+included development schema and sample records from the repository root:
+
+```bash
+psql "$HYDROAI_DB_DSN" -f backend/seed_postgis.sql
+```
+
+**Warning:** `backend/seed_postgis.sql` truncates the `fault_lines` and
+`boreholes` tables before inserting its small sample dataset. Do not run it
+against a database containing records you need to keep.
+
+To replace the sample boreholes with records from the included CSV, run this
+after initializing the schema:
+
+```bash
+cd backend
+python load_boreholes.py ../data/boreholes.csv --truncate
+```
+
+The loader truncates only `boreholes`; the sample fault lines remain. Omit
+`--truncate` to append records instead. The importer accepts latitude/longitude,
+depth, yield, successful/dry, and fluoride fields; see `data/boreholes.csv` for
+the expected column names.
+
+## Configuration
+
+Copy `backend/.env.example` to `backend/.env`. The settings are:
+
+| Variable | Purpose | Default |
+| --- | --- | --- |
+| `HYDROAI_DB_DSN` | PostgreSQL connection string | Local `hydroai` database |
+| `HYDROAI_DEM_PATH` | Optional elevation GeoTIFF used for slope | `../data/dem.tif` |
+| `HYDROAI_MODEL_PATH` | Optional trained model artifact | `models/groundwater_xgb.joblib` |
+| `HYDROAI_SEARCH_RADIUS_M` | Nearby borehole search radius | `10000` |
+
+Paths in the example file are relative to the `backend` directory, where the
+API command above is run. The model artifact is included in
+`backend/models/groundwater_xgb.joblib`; no DEM GeoTIFF is included.
+
+For the frontend, copy `frontend/.env.example` to `frontend/.env.local` and set
+`VITE_API_URL` to the full `/analyze-site` endpoint URL.
+
+## VES CSV format
+
+VES uploads must be CSV files with numeric `ab2` and `rho_a` columns. An
+example is available at `frontend/sample_ves.csv`. The API returns up to four
+interpreted layers.
+
+## API
+
+`POST /analyze-site` accepts `multipart/form-data`:
+
+| Field | Required | Description |
+| --- | --- | --- |
+| `latitude` | Yes | Latitude in decimal degrees |
+| `longitude` | Yes | Longitude in decimal degrees |
+| `intended_use` | No | `domestic` (default), `irrigation`, or `commercial` |
+| `ves_csv` | No | VES CSV file |
+
+Interactive API documentation is available at `GET /docs`, and the OpenAPI
+schema at `GET /openapi.json`.
+
+## Development checks
+
+```bash
+cd frontend
+npm run lint
+npm run build
+```
+
+For backend syntax validation:
+
+```bash
+cd backend
+python -m compileall main.py load_boreholes.py train_model.py
+```
+
+## Model training
+
+The included training script can load records from PostgreSQL or fall back to
+the CSV:
+
+```bash
+cd backend
+python train_model.py --csv-fallback ../data/boreholes.csv \
+  --output models/groundwater_xgb.joblib
+```
+
+Training requires the Python dependencies in `backend/requirements.txt`.
+
+## External services and limitations
+
+- Open-Meteo provides rainfall and weather data when reachable.
+- Nominatim (OpenStreetMap) provides place search in the web app.
+- Esri World Imagery and OpenStreetMap provide map layers; follow their usage
+  policies and attribution requirements.
+- If live weather, terrain, or database information is unavailable, the service
+  reports estimates based on fallback models. These are not field measurements.
+- The API currently enables permissive CORS and has no authentication. Add
+  appropriate access controls, restricted origins, and operational monitoring
+  before exposing it publicly.
+
+## Repository layout
+
+```text
+backend/
+  main.py                 FastAPI analysis API
+  load_boreholes.py       CSV-to-PostGIS importer
+  train_model.py          Model training utility
+  seed_postgis.sql        Development PostGIS schema and sample data
+  models/                 Included trained model artifact
+data/
+  boreholes.csv           Example borehole observations
+frontend/
+  src/                    React application
+  sample_ves.csv          Example VES input
+```

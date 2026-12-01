@@ -191,7 +191,8 @@ export default function App() {
   const [report, setReport] = useState(null);
   const [error, setError] = useState("");
 
-  const API_URL = "http://localhost:8000/analyze-site";
+  const API_URL =
+    import.meta.env.VITE_API_URL || "http://localhost:8000/analyze-site";
 
   const handleVesFileChange = async (e) => {
     const file = e.target.files[0] || null;
@@ -255,7 +256,7 @@ export default function App() {
       const data = await res.json();
       setReport(data);
     } catch {
-      setError("Could not reach backend at http://localhost:8000. Check uvicorn.");
+      setError("Could not reach the analysis API. Check the backend connection.");
     } finally {
       setLoading(false);
     }

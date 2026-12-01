@@ -1,16 +1,21 @@
-# React + Vite
+# HydroAI frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+This React and Vite application provides the HydroAI map-based groundwater
+siting interface. It calls the FastAPI service at `VITE_API_URL` (defaults to
+`http://localhost:8000/analyze-site`).
 
-Currently, two official plugins are available:
+```bash
+npm ci
+cp .env.example .env.local
+npm run dev
+```
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+Available scripts:
 
-## React Compiler
+- `npm run dev` — start the development server
+- `npm run build` — create a production build in `dist/`
+- `npm run preview` — preview the production build
+- `npm run lint` — run Oxlint
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+See the repository [README](../README.md) for backend setup, database
+configuration, API details, and project limitations.
