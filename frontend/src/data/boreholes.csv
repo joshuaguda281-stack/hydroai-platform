@@ -1,0 +1,5 @@
+site_code,area_name,latitude,longitude,total_depth_m,yield_m3_hr,is_successful,high_fluoride
+NRB-010,Runda, -1.2135, 36.8152, 210.5, 4.8, true, false
+NRB-011,Karen Hardy, -1.3340, 36.7055, 155.0, 5.4, true, true
+KJD-012,Isinya, -1.6680, 36.8540, 260.0, 0.2, false, true
+MCK-013,Wote, -1.7808, 37.6288, 185.0, 3.1, true, false

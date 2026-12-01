@@ -1,0 +1,784 @@
+import React, { useEffect, useState } from "react";
+import {
+  MapContainer,
+  TileLayer,
+  Marker,
+  Popup,
+  LayersControl,
+  useMapEvents,
+  useMap,
+  Circle,
+} from "react-leaflet";
+import L from "leaflet";
+import {
+  Droplets,
+  CloudRain,
+  Upload,
+  AlertTriangle,
+  Layers,
+  MapPin,
+  Search,
+  CheckCircle2,
+  FileSpreadsheet,
+} from "lucide-react";
+
+import markerIcon2x from "leaflet/dist/images/marker-icon-2x.png";
+import markerIcon from "leaflet/dist/images/marker-icon.png";
+import markerShadow from "leaflet/dist/images/marker-shadow.png";
+
+delete L.Icon.Default.prototype._getIconUrl;
+L.Icon.Default.mergeOptions({
+  iconRetinaUrl: markerIcon2x,
+  iconUrl: markerIcon,
+  shadowUrl: markerShadow,
+});
+
+function useIsMobile() {
+  const [isMobile, setIsMobile] = useState(
+    typeof window !== "undefined" ? window.innerWidth < 768 : false
+  );
+  useEffect(() => {
+    const onResize = () => setIsMobile(window.innerWidth < 768);
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+  return isMobile;
+}
+
+function parseVesCsvText(csvText) {
+  const lines = csvText
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  if (lines.length < 2) return [];
+
+  const headers = lines[0].split(",").map((h) => h.trim().toLowerCase());
+  const ab2Idx = headers.indexOf("ab2");
+  const rhoIdx = headers.findIndex((h) => h === "rho_a" || h === "rhoa");
+  if (ab2Idx === -1 || rhoIdx === -1) return [];
+
+  const parsed = [];
+  for (let i = 1; i < lines.length; i++) {
+    const cols = lines[i].split(",").map((c) => c.trim());
+    const ab2 = parseFloat(cols[ab2Idx]);
+    const rho = parseFloat(cols[rhoIdx]);
+    if (!Number.isNaN(ab2) && !Number.isNaN(rho) && ab2 > 0) {
+      parsed.push({ ab2, rho_a: rho });
+    }
+  }
+  return parsed.sort((a, b) => a.ab2 - b.ab2);
+}
+
+function VesCurveChart({ points }) {
+  if (!points || points.length < 2) return null;
+
+  const width = 350;
+  const height = 180;
+  const pad = { top: 14, right: 14, bottom: 32, left: 44 };
+  const plotW = width - pad.left - pad.right;
+  const plotH = height - pad.top - pad.bottom;
+
+  const minX = Math.min(...points.map((p) => p.ab2));
+  const maxX = Math.max(...points.map((p) => p.ab2));
+  const minY = Math.min(...points.map((p) => p.rho_a));
+  const maxY = Math.max(...points.map((p) => p.rho_a));
+
+  const spanX = maxX - minX || 1;
+  const spanY = maxY - minY || 1;
+
+  const toX = (val) => pad.left + ((val - minX) / spanX) * plotW;
+  const toY = (val) => pad.top + plotH - ((val - minY) / spanY) * plotH;
+
+  const polylinePoints = points
+    .map((p) => `${toX(p.ab2).toFixed(1)},${toY(p.rho_a).toFixed(1)}`)
+    .join(" ");
+
+  return (
+    <div style={styles.chartBox}>
+      <div style={styles.chartHeader}>
+        <strong>VES Sounding Curve (AB/2 vs ρₐ)</strong>
+        <span>{points.length} stations</span>
+      </div>
+      <svg viewBox={`0 0 ${width} ${height}`} style={{ width: "100%", height: "auto" }}>
+        {[0, 0.5, 1].map((t, idx) => {
+          const yVal = minY + t * spanY;
+          const yPos = pad.top + plotH - t * plotH;
+          return (
+            <g key={idx}>
+              <line
+                x1={pad.left}
+                y1={yPos}
+                x2={width - pad.right}
+                y2={yPos}
+                stroke="#e2e8f0"
+                strokeDasharray="3 3"
+              />
+              <text x={pad.left - 6} y={yPos + 3} textAnchor="end" fontSize="9" fill="#64748b">
+                {Math.round(yVal)}
+              </text>
+            </g>
+          );
+        })}
+        <line x1={pad.left} y1={pad.top} x2={pad.left} y2={height - pad.bottom} stroke="#94a3b8" />
+        <line
+          x1={pad.left}
+          y1={height - pad.bottom}
+          x2={width - pad.right}
+          y2={height - pad.bottom}
+          stroke="#94a3b8"
+        />
+        <polyline fill="none" stroke="#0284c7" strokeWidth="2" points={polylinePoints} />
+        {points.map((p, i) => (
+          <circle key={i} cx={toX(p.ab2)} cy={toY(p.rho_a)} r="3.5" fill="#0369a1">
+            <title>{`AB/2: ${p.ab2} m | ρₐ: ${p.rho_a} Ω·m`}</title>
+          </circle>
+        ))}
+        <text x={pad.left} y={height - 16} textAnchor="start" fontSize="9" fill="#64748b">
+          {minX}m
+        </text>
+        <text x={width - pad.right} y={height - 16} textAnchor="end" fontSize="9" fill="#64748b">
+          {maxX}m
+        </text>
+        <text
+          x={pad.left + plotW / 2}
+          y={height - 4}
+          textAnchor="middle"
+          fontSize="10"
+          fontWeight="600"
+          fill="#334155"
+        >
+          Electrode Spacing AB/2 (m)
+        </text>
+      </svg>
+    </div>
+  );
+}
+
+function LocationSelector({ onSelectLocation }) {
+  useMapEvents({
+    click(e) {
+      onSelectLocation({
+        lat: Number(e.latlng.lat.toFixed(6)),
+        lng: Number(e.latlng.lng.toFixed(6)),
+      });
+    },
+  });
+  return null;
+}
+
+function MapController({ coords, isMobile }) {
+  const map = useMap();
+  useEffect(() => {
+    map.invalidateSize();
+    map.flyTo([coords.lat, coords.lng], map.getZoom() < 12 ? 13 : map.getZoom(), {
+      duration: 0.7,
+    });
+  }, [coords.lat, coords.lng, isMobile, map]);
+  return null;
+}
+
+export default function App() {
+  const isMobile = useIsMobile();
+  const [coords, setCoords] = useState({ lat: -1.2921, lng: 36.8219 });
+  const [placeQuery, setPlaceQuery] = useState("");
+  const [placeLabel, setPlaceLabel] = useState("Nairobi, Kenya");
+  const [searchingPlace, setSearchingPlace] = useState(false);
+
+  const [intendedUse, setIntendedUse] = useState("domestic");
+  const [vesFile, setVesFile] = useState(null);
+  const [vesCurvePoints, setVesCurvePoints] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [report, setReport] = useState(null);
+  const [error, setError] = useState("");
+
+  const API_URL = "http://localhost:8000/analyze-site";
+
+  const handleVesFileChange = async (e) => {
+    const file = e.target.files[0] || null;
+    setVesFile(file);
+    setError("");
+    if (!file) {
+      setVesCurvePoints([]);
+      return;
+    }
+    const text = await file.text();
+    const pts = parseVesCsvText(text);
+    setVesCurvePoints(pts);
+    if (pts.length < 2) {
+      setError("VES CSV needs at least 2 valid 'ab2' and 'rho_a' rows to plot.");
+    }
+  };
+
+  const handlePlaceSearch = async (e) => {
+    e.preventDefault();
+    if (!placeQuery.trim()) return;
+    setSearchingPlace(true);
+    setError("");
+    try {
+      const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(
+        placeQuery.trim()
+      )}`;
+      const res = await fetch(url, { headers: { Accept: "application/json" } });
+      if (!res.ok) throw new Error(`Geocoder HTTP ${res.status}`);
+      const results = await res.json();
+      if (!results.length) {
+        setError(`No location found for "${placeQuery}".`);
+        return;
+      }
+      const top = results[0];
+      setCoords({
+        lat: Number(parseFloat(top.lat).toFixed(6)),
+        lng: Number(parseFloat(top.lon).toFixed(6)),
+      });
+      setPlaceLabel(top.display_name);
+    } catch {
+      setError("Area search failed. Tap directly on the satellite map instead.");
+    } finally {
+      setSearchingPlace(false);
+    }
+  };
+
+  const handleAnalyze = async (e) => {
+    e.preventDefault();
+    setLoading(true);
+    setError("");
+    try {
+      const formData = new FormData();
+      formData.append("latitude", coords.lat);
+      formData.append("longitude", coords.lng);
+      formData.append("intended_use", intendedUse);
+      if (vesFile) {
+        formData.append("ves_csv", vesFile);
+      }
+      const res = await fetch(API_URL, { method: "POST", body: formData });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      setReport(data);
+    } catch {
+      setError("Could not reach backend at http://localhost:8000. Check uvicorn.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div
+      style={{
+        ...styles.container,
+        flexDirection: isMobile ? "column" : "row",
+        height: isMobile ? "auto" : "100vh",
+        minHeight: "100vh",
+      }}
+    >
+      {/* MAP PANEL: Satellite default, always visible on mobile */}
+      <main
+        style={{
+          ...styles.mapPanel,
+          height: isMobile ? "44vh" : "100%",
+          minHeight: isMobile ? "290px" : "auto",
+          order: isMobile ? 1 : 2,
+        }}
+      >
+        <MapContainer
+          center={[coords.lat, coords.lng]}
+          zoom={13}
+          style={{ height: "100%", width: "100%" }}
+        >
+          <LayersControl position="topright">
+            <LayersControl.BaseLayer checked name="Satellite (Esri)">
+              <TileLayer
+                attribution="Tiles &copy; Esri"
+                url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+              />
+            </LayersControl.BaseLayer>
+            <LayersControl.BaseLayer name="Street Map (OSM)">
+              <TileLayer
+                attribution="&copy; OpenStreetMap contributors"
+                url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+              />
+            </LayersControl.BaseLayer>
+          </LayersControl>
+
+          <MapController coords={coords} isMobile={isMobile} />
+          <LocationSelector
+            onSelectLocation={(next) => {
+              setCoords(next);
+              setPlaceLabel(`Pinned Site (${next.lat}, ${next.lng})`);
+            }}
+          />
+          <Marker position={[coords.lat, coords.lng]}>
+            <Popup>
+              {placeLabel}
+              <br />
+              Lat: {coords.lat}, Lng: {coords.lng}
+            </Popup>
+          </Marker>
+          <Circle
+            center={[coords.lat, coords.lng]}
+            radius={500}
+            pathOptions={{ color: "#38bdf8", fillOpacity: 0.16 }}
+          />
+        </MapContainer>
+
+        <div style={styles.mapHint}>
+          <Layers size={14} color="#0284c7" />
+          <span>
+            Satellite • {coords.lat}, {coords.lng}
+          </span>
+        </div>
+      </main>
+
+      {/* CONTROLS & MULTI-SOURCE REPORT */}
+      <aside
+        style={{
+          ...styles.sidebar,
+          width: isMobile ? "100%" : "430px",
+          maxWidth: "100%",
+          overflowY: isMobile ? "visible" : "auto",
+          order: isMobile ? 2 : 1,
+        }}
+      >
+        <header style={styles.header}>
+          <div style={styles.brandRow}>
+            <Droplets size={22} color="#0284c7" />
+            <h1 style={styles.title}>HydroAI Borehole Siting</h1>
+          </div>
+          <p style={styles.subtitle}>
+            Search a place name or click the satellite map to estimate drilling depth, rainfall & groundwater feasibility.
+          </p>
+        </header>
+
+        {/* AREA / PLACE NAME SEARCH */}
+        <form onSubmit={handlePlaceSearch} style={styles.card}>
+          <div style={styles.sectionTitle}>
+            <Search size={15} /> Search Place / Area Name
+          </div>
+          <div style={styles.searchRow}>
+            <input
+              type="text"
+              placeholder="Type area, town, or location..."
+              value={placeQuery}
+              onChange={(e) => setPlaceQuery(e.target.value)}
+              style={styles.input}
+            />
+            <button type="submit" disabled={searchingPlace} style={styles.secondaryBtn}>
+              {searchingPlace ? "..." : "Find"}
+            </button>
+          </div>
+          {placeLabel && <div style={styles.placeCaption}>{placeLabel}</div>}
+        </form>
+
+        {/* COORDINATES & ANALYSIS FORM */}
+        <form onSubmit={handleAnalyze} style={styles.card}>
+          <div style={styles.sectionTitle}>
+            <MapPin size={15} /> Site & Survey Inputs
+          </div>
+
+          <div style={styles.coordGrid}>
+            <div>
+              <label style={styles.label}>Latitude</label>
+              <input
+                type="number"
+                step="any"
+                value={coords.lat}
+                onChange={(e) =>
+                  setCoords({ ...coords, lat: parseFloat(e.target.value) || 0 })
+                }
+                style={styles.input}
+                required
+              />
+            </div>
+            <div>
+              <label style={styles.label}>Longitude</label>
+              <input
+                type="number"
+                step="any"
+                value={coords.lng}
+                onChange={(e) =>
+                  setCoords({ ...coords, lng: parseFloat(e.target.value) || 0 })
+                }
+                style={styles.input}
+                required
+              />
+            </div>
+          </div>
+
+          <div style={{ marginTop: "10px" }}>
+            <label style={styles.label}>Intended Water Use</label>
+            <select
+              value={intendedUse}
+              onChange={(e) => setIntendedUse(e.target.value)}
+              style={styles.input}
+            >
+              <option value="domestic">Domestic / Household</option>
+              <option value="irrigation">Agricultural Irrigation</option>
+              <option value="commercial">Commercial / Institutional</option>
+            </select>
+          </div>
+
+          <div style={{ marginTop: "10px" }}>
+            <label style={styles.label}>Optional VES Sounding CSV (ab2, mn2, rho_a)</label>
+            <label style={styles.fileDrop}>
+              <Upload size={15} color="#0284c7" />
+              <span style={{ fontSize: "12px" }}>
+                {vesFile ? vesFile.name : "Attach VES CSV (optional)"}
+              </span>
+              <input
+                type="file"
+                accept=".csv"
+                onChange={handleVesFileChange}
+                style={{ display: "none" }}
+              />
+            </label>
+          </div>
+
+          <VesCurveChart points={vesCurvePoints} />
+
+          <button type="submit" disabled={loading} style={styles.primaryBtn}>
+            {loading ? "Analyzing Subsurface & Rainfall..." : "Run Full Site Analysis"}
+          </button>
+        </form>
+
+        {error && (
+          <div style={styles.errorBox}>
+            <AlertTriangle size={15} />
+            <span>{error}</span>
+          </div>
+        )}
+
+        {report && (
+          <div style={styles.reportCard}>
+            <div style={styles.purposeNote}>{report.core_purpose}</div>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <h2 style={styles.reportTitle}>Borehole Depth, Rainfall & Feasibility</h2>
+              <span style={{ fontSize: "11px", color: "#64748b" }}>
+                {report.latitude}, {report.longitude}
+              </span>
+            </div>
+
+            <div style={styles.metricsGrid}>
+              <div style={styles.metricBox}>
+                <span style={styles.metricLabel}>Water Hit Probability</span>
+                <strong style={styles.metricValue}>{report.hit_probability_pct}%</strong>
+              </div>
+              <div style={styles.metricBox}>
+                <span style={styles.metricLabel}>Drilling Water Depth</span>
+                <strong style={styles.metricValue}>
+                  {report.estimated_depth_range_m[0]}–{report.estimated_depth_range_m[1]} m
+                </strong>
+                <span style={{ fontSize: "10px", color: "#475569", display: "block" }}>
+                  Est. static level: ~{report.estimated_static_water_level_m} m
+                </span>
+              </div>
+            </div>
+
+            <div style={styles.costBox}>
+              <span style={styles.metricLabel}>Est. Drilling & Equipping Range</span>
+              <strong style={styles.costValue}>
+                KSh {report.estimated_drilling_cost_kes[0].toLocaleString()} –{" "}
+                {report.estimated_drilling_cost_kes[1].toLocaleString()}
+              </strong>
+            </div>
+
+            {report.meteorology_rainfall && (
+              <div style={styles.weatherBox}>
+                <div style={styles.sectionTitle}>
+                  <CloudRain size={15} color="#0369a1" /> Meteorological Rainfall & Water Availability
+                </div>
+                <div style={{ fontSize: "12px", fontWeight: 600, color: "#0c4a6e" }}>
+                  {report.meteorology_rainfall.water_availability_status}
+                </div>
+                <div style={styles.rainGrid}>
+                  <div style={styles.miniStat}>
+                    <span>7d / 14d Forecast</span>
+                    <strong>
+                      {report.meteorology_rainfall.forecast_7d_rain_mm} /{" "}
+                      {report.meteorology_rainfall.forecast_14d_rain_mm} mm
+                    </strong>
+                  </div>
+                  <div style={styles.miniStat}>
+                    <span>Wet Days / Peak</span>
+                    <strong>
+                      {report.meteorology_rainfall.wet_days_next_14d}d /{" "}
+                      {report.meteorology_rainfall.max_daily_rain_mm} mm
+                    </strong>
+                  </div>
+                  <div style={styles.miniStat}>
+                    <span>~30d / ~90d Rain</span>
+                    <strong>
+                      {report.meteorology_rainfall.recent_30d_rain_mm} /{" "}
+                      {report.meteorology_rainfall.seasonal_3m_rain_mm} mm
+                    </strong>
+                  </div>
+                </div>
+                <p style={{ margin: "6px 0 0", fontSize: "11px", color: "#334155", lineHeight: 1.4 }}>
+                  {report.meteorology_rainfall.meteorological_outlook}
+                </p>
+              </div>
+            )}
+
+            {report.spatial_context && (
+              <div style={styles.spatialBox}>
+                <div style={{ fontWeight: 700, fontSize: "12px", marginBottom: "4px" }}>
+                  Subsurface & Depth Basis
+                </div>
+                <div style={{ fontSize: "11px", color: "#334155", lineHeight: 1.5 }}>
+                  <div>Depth Basis: {report.spatial_context.depth_estimation_method}</div>
+                  <div>Slope: <strong>{report.spatial_context.slope_deg}°</strong></div>
+                  <div>
+                    Nearest Fault:{" "}
+                    <strong>
+                      {report.spatial_context.nearest_fault_m !== null
+                        ? `${report.spatial_context.nearest_fault_m} m`
+                        : "N/A"}
+                    </strong>
+                  </div>
+                  <div>
+                    Nearby Boreholes: <strong>{report.spatial_context.neighbor_count}</strong>{" "}
+                    (Success: {report.spatial_context.neighbor_success_rate_pct}%, Median Depth:{" "}
+                    {report.spatial_context.neighbor_median_depth_m} m)
+                  </div>
+                  <div>Engine: {report.spatial_context.prediction_engine}</div>
+                  <div>Sources: {report.spatial_context.data_sources_used?.join(" • ")}</div>
+                </div>
+              </div>
+            )}
+
+            {report.water_quality_alerts?.map((item, idx) => (
+              <div key={idx} style={styles.alertBox}>
+                {item}
+              </div>
+            ))}
+
+            {report.ves_layers && (
+              <div>
+                <div style={styles.sectionTitle}>
+                  <FileSpreadsheet size={15} /> VES Sounding Layers
+                </div>
+                <table style={styles.table}>
+                  <thead>
+                    <tr>
+                      <th style={styles.th}>#</th>
+                      <th style={styles.th}>Thick (m)</th>
+                      <th style={styles.th}>ρ (Ω·m)</th>
+                      <th style={styles.th}>Zone</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {report.ves_layers.map((l) => (
+                      <tr key={l.layer}>
+                        <td style={styles.td}>{l.layer}</td>
+                        <td style={styles.td}>{l.thickness_m}</td>
+                        <td style={styles.td}>{l.resistivity_ohm_m}</td>
+                        <td style={styles.td}>{l.hydro_interpretation}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            <div style={styles.nextStep}>
+              <CheckCircle2 size={15} color="#0284c7" />
+              <span style={{ fontSize: "12px" }}>{report.recommended_next_step}</span>
+            </div>
+          </div>
+        )}
+      </aside>
+    </div>
+  );
+}
+
+const styles = {
+  container: { display: "flex", width: "100%", fontFamily: "sans-serif", boxSizing: "border-box" },
+  sidebar: {
+    padding: "14px",
+    backgroundColor: "#f8fafc",
+    borderRight: "1px solid #e2e8f0",
+    display: "flex",
+    flexDirection: "column",
+    gap: "12px",
+    boxSizing: "border-box",
+  },
+  header: { borderBottom: "1px solid #e2e8f0", paddingBottom: "10px" },
+  brandRow: { display: "flex", alignItems: "center", gap: "8px" },
+  title: { margin: 0, fontSize: "18px" },
+  subtitle: { margin: "4px 0 0", fontSize: "12px", color: "#475569" },
+  purposeNote: {
+    fontSize: "11px",
+    color: "#0369a1",
+    backgroundColor: "#e0f2fe",
+    padding: "6px 8px",
+    borderRadius: "6px",
+    lineHeight: 1.35,
+  },
+  card: {
+    backgroundColor: "#fff",
+    padding: "12px",
+    borderRadius: "8px",
+    border: "1px solid #e2e8f0",
+    boxSizing: "border-box",
+  },
+  searchRow: { display: "flex", gap: "6px" },
+  secondaryBtn: {
+    padding: "7px 12px",
+    backgroundColor: "#0f172a",
+    color: "#fff",
+    border: "none",
+    borderRadius: "5px",
+    fontSize: "12px",
+    fontWeight: 600,
+    cursor: "pointer",
+  },
+  placeCaption: { marginTop: "6px", fontSize: "11px", color: "#475569", lineHeight: 1.35 },
+  sectionTitle: {
+    display: "flex",
+    alignItems: "center",
+    gap: "6px",
+    fontSize: "12px",
+    fontWeight: 700,
+    marginBottom: "6px",
+  },
+  coordGrid: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" },
+  label: { display: "block", fontSize: "11px", color: "#475569", marginBottom: "3px" },
+  input: {
+    width: "100%",
+    padding: "7px",
+    borderRadius: "5px",
+    border: "1px solid #cbd5e1",
+    boxSizing: "border-box",
+    fontSize: "12px",
+  },
+  fileDrop: {
+    display: "flex",
+    alignItems: "center",
+    gap: "8px",
+    padding: "8px",
+    border: "1px dashed #94a3b8",
+    borderRadius: "5px",
+    backgroundColor: "#f1f5f9",
+    cursor: "pointer",
+  },
+  chartBox: {
+    marginTop: "10px",
+    padding: "8px",
+    border: "1px solid #e2e8f0",
+    borderRadius: "6px",
+    backgroundColor: "#f8fafc",
+  },
+  chartHeader: {
+    display: "flex",
+    justifyContent: "space-between",
+    fontSize: "11px",
+    color: "#334155",
+    marginBottom: "4px",
+  },
+  primaryBtn: {
+    marginTop: "12px",
+    width: "100%",
+    padding: "10px",
+    backgroundColor: "#0284c7",
+    color: "#fff",
+    border: "none",
+    borderRadius: "5px",
+    fontWeight: 600,
+    cursor: "pointer",
+  },
+  errorBox: {
+    display: "flex",
+    alignItems: "center",
+    gap: "6px",
+    padding: "8px",
+    backgroundColor: "#fee2e2",
+    color: "#991b1b",
+    borderRadius: "6px",
+    fontSize: "12px",
+  },
+  reportCard: {
+    backgroundColor: "#fff",
+    padding: "12px",
+    borderRadius: "8px",
+    border: "1px solid #cbd5e1",
+    display: "flex",
+    flexDirection: "column",
+    gap: "10px",
+  },
+  reportTitle: { margin: 0, fontSize: "15px" },
+  metricsGrid: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" },
+  metricBox: {
+    backgroundColor: "#f8fafc",
+    padding: "8px",
+    borderRadius: "6px",
+    border: "1px solid #e2e8f0",
+  },
+  metricLabel: { display: "block", fontSize: "11px", color: "#64748b" },
+  metricValue: { fontSize: "15px" },
+  costBox: {
+    backgroundColor: "#f0f9ff",
+    padding: "8px",
+    borderRadius: "6px",
+    border: "1px solid #bae6fd",
+  },
+  costValue: { fontSize: "14px", color: "#0369a1" },
+  weatherBox: {
+    backgroundColor: "#f0f9ff",
+    border: "1px solid #bae6fd",
+    padding: "8px",
+    borderRadius: "6px",
+  },
+  rainGrid: {
+    display: "grid",
+    gridTemplateColumns: "repeat(3, 1fr)",
+    gap: "6px",
+    marginTop: "6px",
+  },
+  miniStat: {
+    backgroundColor: "#ffffff",
+    border: "1px solid #e0f2fe",
+    borderRadius: "5px",
+    padding: "5px",
+    fontSize: "10px",
+    display: "flex",
+    flexDirection: "column",
+    gap: "2px",
+  },
+  spatialBox: {
+    backgroundColor: "#f8fafc",
+    border: "1px solid #e2e8f0",
+    padding: "8px",
+    borderRadius: "6px",
+  },
+  alertBox: {
+    backgroundColor: "#fffbeb",
+    border: "1px solid #fde68a",
+    padding: "8px",
+    borderRadius: "6px",
+    fontSize: "12px",
+  },
+  table: { width: "100%", borderCollapse: "collapse", fontSize: "11px" },
+  th: { borderBottom: "1px solid #cbd5e1", textAlign: "left", padding: "4px" },
+  td: { borderBottom: "1px solid #f1f5f9", padding: "4px" },
+  nextStep: {
+    display: "flex",
+    alignItems: "center",
+    gap: "6px",
+    backgroundColor: "#f1f5f9",
+    padding: "8px",
+    borderRadius: "6px",
+  },
+  mapPanel: { flex: 1, position: "relative", width: "100%" },
+  mapHint: {
+    position: "absolute",
+    bottom: "12px",
+    left: "12px",
+    zIndex: 1000,
+    backgroundColor: "rgba(255,255,255,0.95)",
+    padding: "6px 10px",
+    borderRadius: "6px",
+    boxShadow: "0 2px 6px rgba(0,0,0,0.18)",
+    display: "flex",
+    alignItems: "center",
+    gap: "6px",
+    fontSize: "11px",
+  },
+};
