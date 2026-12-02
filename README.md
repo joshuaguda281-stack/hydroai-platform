@@ -20,6 +20,9 @@ testing, or regulatory approval.
 - Show rainfall outlook and recent rainfall from Open-Meteo, with an offline
   coordinate-based approximation when the service is unavailable.
 - Upload a VES CSV and view its interpreted layers.
+- Register and sign in as a customer or drilling provider, then sign out.
+- Preview a drilling-company directory, customer quote requests, and a driller
+  services dashboard. The provider listings and quote requests are still demo-only.
 - Review the API interactively at `/docs`.
 
 ## Requirements
@@ -70,6 +73,23 @@ Open the local URL printed by Vite. The default frontend API address is
 `http://localhost:8000/analyze-site`; set `VITE_API_URL` in
 `frontend/.env.local` if the API is hosted elsewhere.
 
+### 3. Enable accounts
+
+The API uses the configured PostgreSQL database for account records and
+sessions. In a shell where `HYDROAI_DB_DSN` is set, apply the additive account
+schema from the repository root:
+
+```bash
+psql "$HYDROAI_DB_DSN" -f backend/migrations/001_auth.sql
+```
+
+Set `HYDROAI_CORS_ORIGINS` to the exact frontend origins, separated by commas.
+For HTTPS deployments, set `HYDROAI_AUTH_COOKIE_SECURE=true`; keep the frontend
+and API on the same site so the `HttpOnly`, `SameSite=Lax` session cookie works.
+Sign-up requires a password with at least 12 characters. Account records are
+persistent, but provider listings and quote requests remain sample/in-memory
+data until their marketplace storage is implemented.
+
 ## Database setup (optional)
 
 Set `HYDROAI_DB_DSN` in `backend/.env` to a PostgreSQL database with permission
@@ -107,13 +127,17 @@ Copy `backend/.env.example` to `backend/.env`. The settings are:
 | `HYDROAI_DEM_PATH` | Optional elevation GeoTIFF used for slope | `../data/dem.tif` |
 | `HYDROAI_MODEL_PATH` | Optional trained model artifact | `models/groundwater_xgb.joblib` |
 | `HYDROAI_SEARCH_RADIUS_M` | Nearby borehole search radius | `10000` |
+| `HYDROAI_CORS_ORIGINS` | Allowed frontend origins for cookie-based auth | Local Vite origins |
+| `HYDROAI_SESSION_TTL_HOURS` | Account session lifetime (1–720 hours) | `168` |
+| `HYDROAI_AUTH_COOKIE_SECURE` | Require HTTPS for the session cookie | `false` (set `true` in production) |
 
 Paths in the example file are relative to the `backend` directory, where the
 API command above is run. The model artifact is included in
 `backend/models/groundwater_xgb.joblib`; no DEM GeoTIFF is included.
 
 For the frontend, copy `frontend/.env.example` to `frontend/.env.local` and set
-`VITE_API_URL` to the full `/analyze-site` endpoint URL.
+`VITE_API_URL` to the full `/analyze-site` endpoint URL and
+`VITE_AUTH_API_URL` to the API origin if it differs from that endpoint's origin.
 
 ## VES CSV format
 
@@ -171,9 +195,16 @@ Training requires the Python dependencies in `backend/requirements.txt`.
   policies and attribution requirements.
 - If live weather, terrain, or database information is unavailable, the service
   reports estimates based on fallback models. These are not field measurements.
-- The API currently enables permissive CORS and has no authentication. Add
-  appropriate access controls, restricted origins, and operational monitoring
-  before exposing it publicly.
+- The site analysis accepts a map coordinate, so it can be used for small plots.
+  It does not analyze a 1 m × 1 m grid: the output is a point estimate, and
+  spatial accuracy depends on available terrain, survey, and borehole data.
+- The marketplace shows fictional sample providers and indicative prices.
+  Account sign-in is backed by PostgreSQL after applying the account migration;
+  provider availability and quote requests are not yet connected to persistent
+  company/application storage.
+- The analysis API remains public. Configure exact `HYDROAI_CORS_ORIGINS` and
+  HTTPS-only cookies before deployment; add rate limiting and operational
+  monitoring before exposing account endpoints publicly.
 
 ## Repository layout
 

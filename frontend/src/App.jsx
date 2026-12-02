@@ -24,6 +24,11 @@ import {
   Globe,
   Waves,
 } from "lucide-react";
+import {
+  AccountDialog,
+  MarketplaceWorkspace,
+  ProviderDirectory,
+} from "./Marketplace.jsx";
 
 import markerIcon2x from "leaflet/dist/images/marker-icon-2x.png";
 import markerIcon from "leaflet/dist/images/marker-icon.png";
@@ -254,19 +259,29 @@ function LocationSelector({ onSelectLocation }) {
   return null;
 }
 
-function MapController({ coords, isMobile }) {
+function MapController({ coords, isMobile, activeView }) {
   const map = useMap();
   useEffect(() => {
+    if (activeView !== "analysis") return;
     map.invalidateSize();
     map.flyTo([coords.lat, coords.lng], map.getZoom() < 12 ? 13 : map.getZoom(), {
       duration: 0.7,
     });
-  }, [coords.lat, coords.lng, isMobile, map]);
+  }, [coords.lat, coords.lng, isMobile, activeView, map]);
   return null;
 }
 
 export default function App() {
   const isMobile = useIsMobile();
+  const [activeView, setActiveView] = useState("analysis");
+  const [accountUser, setAccountUser] = useState(null);
+  const [accountDialogMode, setAccountDialogMode] = useState(null);
+  const [accountTargetRole, setAccountTargetRole] = useState("customer");
+  const [accountNotice, setAccountNotice] = useState("");
+  const [authLoading, setAuthLoading] = useState(true);
+  const [signingOut, setSigningOut] = useState(false);
+  const [pendingApplication, setPendingApplication] = useState(null);
+  const [applications, setApplications] = useState([]);
   const [coords, setCoords] = useState({ lat: -1.2921, lng: 36.8219 });
   const [placeQuery, setPlaceQuery] = useState("");
   const [placeLabel, setPlaceLabel] = useState("Nairobi, Kenya");
@@ -279,7 +294,112 @@ export default function App() {
   const [report, setReport] = useState(null);
   const [error, setError] = useState("");
 
-  const API_URL = "http://localhost:8000/analyze-site";
+  const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000/analyze-site";
+  const API_BASE_URL = import.meta.env.VITE_AUTH_API_URL
+    || (import.meta.env.VITE_API_URL ? new URL(import.meta.env.VITE_API_URL).origin : "http://localhost:8000");
+  const area = placeLabel.split(",").slice(0, 2).join(",").trim() || "selected site";
+
+  useEffect(() => {
+    let active = true;
+    fetch(`${API_BASE_URL}/auth/session`, { credentials: "include" })
+      .then(async (response) => {
+        if (!response.ok) throw new Error(`Account service returned HTTP ${response.status}.`);
+        return response.json();
+      })
+      .then(({ user }) => {
+        if (active && user) {
+          setAccountUser(user);
+          setActiveView(user.role);
+        }
+      })
+      .catch(() => {
+        if (active) setAccountNotice("Could not check your account session. Check the backend connection.");
+      })
+      .finally(() => {
+        if (active) setAuthLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [API_BASE_URL]);
+
+  const openAccountDialog = (mode, role = "customer") => {
+    setAccountTargetRole(role);
+    setAccountDialogMode(mode);
+    setAccountNotice("");
+  };
+
+  const openPortal = (role) => {
+    if (accountUser?.role === role) {
+      setActiveView(role);
+      return;
+    }
+    if (accountUser) {
+      setAccountNotice(`You are signed in as a ${accountUser.role}. Sign out to switch account types.`);
+      return;
+    }
+    openAccountDialog("signin", role);
+  };
+
+  const handleAccountSuccess = (user) => {
+    setAccountUser(user);
+    setActiveView(user.role);
+    setAccountDialogMode(null);
+    setAccountNotice("");
+    if (user.role === "customer" && pendingApplication) {
+      setApplications((current) => [...current, pendingApplication]);
+    }
+    setPendingApplication(null);
+  };
+
+  const handleProviderApply = (provider) => {
+    const application = {
+      id: `${provider.id}-${Date.now()}`,
+      provider,
+      area,
+      status: "New",
+    };
+    if (!accountUser) {
+      setPendingApplication(application);
+      openAccountDialog("signin", "customer");
+      return;
+    }
+    if (accountUser.role !== "customer") {
+      setAccountNotice("Sign in with a customer account to request a quote.");
+      return;
+    }
+    setApplications((current) => [...current, application]);
+    setActiveView("customer");
+  };
+
+  const updateApplicationStatus = (applicationId, status) => {
+    setApplications((current) => current.map((application) =>
+      application.id === applicationId ? { ...application, status } : application
+    ));
+  };
+
+  const handleSignOut = async () => {
+    setSigningOut(true);
+    setAccountNotice("");
+    try {
+      const response = await fetch(`${API_BASE_URL}/auth/signout`, {
+        method: "POST",
+        credentials: "include",
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.detail || "Could not sign out.");
+      setAccountUser(null);
+      setApplications([]);
+      setPendingApplication(null);
+      setActiveView("analysis");
+    } catch (signOutError) {
+      setAccountNotice(signOutError instanceof Error
+        ? signOutError.message
+        : "Could not connect to the account service.");
+    } finally {
+      setSigningOut(false);
+    }
+  };
 
   const handleVesFileChange = async (e) => {
     const file = e.target.files[0] || null;
@@ -343,7 +463,7 @@ export default function App() {
       const data = await res.json();
       setReport(data);
     } catch {
-      setError("Could not reach backend at http://localhost:8000. Check uvicorn.");
+      setError("Could not reach the analysis API. Check the backend connection.");
     } finally {
       setLoading(false);
     }
@@ -356,14 +476,15 @@ export default function App() {
     <div
       style={{
         ...styles.container,
-        flexDirection: isMobile ? "column" : "row",
-        height: isMobile ? "auto" : "100vh",
+        flexDirection: activeView !== "analysis" || isMobile ? "column" : "row",
+        height: activeView !== "analysis" || isMobile ? "auto" : "100vh",
         minHeight: "100vh",
       }}
     >
       <main
         style={{
           ...styles.mapPanel,
+          display: activeView === "analysis" ? "block" : "none",
           height: isMobile ? "44vh" : "100%",
           minHeight: isMobile ? "290px" : "auto",
           order: isMobile ? 1 : 2,
@@ -389,7 +510,7 @@ export default function App() {
             </LayersControl.BaseLayer>
           </LayersControl>
 
-          <MapController coords={coords} isMobile={isMobile} />
+          <MapController coords={coords} isMobile={isMobile} activeView={activeView} />
           <LocationSelector
             onSelectLocation={(next) => {
               setCoords(next);
@@ -421,10 +542,12 @@ export default function App() {
       <aside
         style={{
           ...styles.sidebar,
-          width: isMobile ? "100%" : "475px",
+          width: activeView !== "analysis" || isMobile ? "100%" : "475px",
           maxWidth: "100%",
-          overflowY: isMobile ? "visible" : "auto",
-          order: isMobile ? 2 : 1,
+          flex: activeView !== "analysis" ? "1" : undefined,
+          overflowY: activeView !== "analysis" || isMobile ? "visible" : "auto",
+          order: isMobile || activeView !== "analysis" ? 2 : 1,
+          borderRight: activeView !== "analysis" ? "none" : undefined,
         }}
       >
         <header style={styles.header}>
@@ -437,6 +560,74 @@ export default function App() {
           </p>
         </header>
 
+        <nav className="portal-nav" aria-label="HydroAI sections">
+          <button
+            type="button"
+            className={activeView === "analysis" ? "portal-nav-active" : ""}
+            onClick={() => setActiveView("analysis")}
+          >
+            Site analysis
+          </button>
+          <button
+            type="button"
+            className={activeView === "customer" ? "portal-nav-active" : ""}
+            onClick={() => openPortal("customer")}
+          >
+            Customer
+          </button>
+          <button
+            type="button"
+            className={activeView === "provider" ? "portal-nav-active" : ""}
+            onClick={() => openPortal("provider")}
+          >
+            Driller portal
+          </button>
+        </nav>
+        <div className="account-toolbar">
+          {accountUser ? (
+            <>
+              <span className="account-greeting">
+                <strong>{accountUser.name}</strong>
+                <small>{accountUser.role === "provider" ? "Drilling company" : "Customer"}</small>
+              </span>
+              <button type="button" className="account-action" onClick={handleSignOut} disabled={signingOut}>
+                {signingOut ? "Signing out..." : "Sign out"}
+              </button>
+            </>
+          ) : (
+            <>
+              <span className="account-greeting">
+                <strong>Welcome to HydroAI</strong>
+                <small>Sign in to apply or manage services</small>
+              </span>
+              <button
+                type="button"
+                className="account-action"
+                onClick={() => openAccountDialog("signin")}
+                disabled={authLoading}
+              >
+                Sign in
+              </button>
+              <button
+                type="button"
+                className="account-action account-action-primary"
+                onClick={() => openAccountDialog("signup")}
+                disabled={authLoading}
+              >
+                Sign up
+              </button>
+            </>
+          )}
+        </div>
+        {accountNotice && (
+          <div className="account-notice" role="alert">
+            <span>{accountNotice}</span>
+            <button type="button" onClick={() => setAccountNotice("")} aria-label="Dismiss account message">×</button>
+          </div>
+        )}
+
+        {activeView === "analysis" ? (
+          <>
         <form onSubmit={handlePlaceSearch} style={styles.card}>
           <div style={styles.sectionTitle}>
             <Search size={15} /> Search Place / Area Name
@@ -502,6 +693,9 @@ export default function App() {
               <option value="commercial">Commercial / Institutional</option>
             </select>
           </div>
+          <p className="site-area-note">
+            Small plots are supported by analyzing the selected coordinate. This is a point estimate, not a 1 m × 1 m resolution map.
+          </p>
 
           <div style={{ marginTop: "10px" }}>
             <label style={styles.label}>Optional VES Sounding CSV (ab2, mn2, rho_a)</label>
@@ -828,7 +1022,34 @@ export default function App() {
             </div>
           </div>
         )}
+        {report && !isOpenWater && (
+          <ProviderDirectory area={area} onApply={handleProviderApply} />
+        )}
+          </>
+        ) : (
+          <MarketplaceWorkspace
+            view={activeView}
+            onViewChange={setActiveView}
+            onSignOut={handleSignOut}
+            applications={applications}
+            onApplicationStatusChange={updateApplicationStatus}
+            area={area}
+            user={accountUser}
+          />
+        )}
       </aside>
+      {accountDialogMode && (
+        <AccountDialog
+          mode={accountDialogMode}
+          defaultRole={accountTargetRole}
+          apiBaseUrl={API_BASE_URL}
+          onSuccess={handleAccountSuccess}
+          onClose={() => {
+            setAccountDialogMode(null);
+            setPendingApplication(null);
+          }}
+        />
+      )}
     </div>
   );
 }

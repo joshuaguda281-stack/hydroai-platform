@@ -13,6 +13,7 @@ import psycopg2
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
+from auth_api import router as auth_router
 
 try:
     from scipy.optimize import least_squares
@@ -36,12 +37,23 @@ app = FastAPI(
     version="2.4.0",
 )
 
+cors_origins = [
+    origin.strip()
+    for origin in os.getenv(
+        "HYDROAI_CORS_ORIGINS",
+        "http://localhost:5173,http://127.0.0.1:5173",
+    ).split(",")
+    if origin.strip()
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=cors_origins,
+    allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.include_router(auth_router)
 
 DB_DSN = os.getenv(
     "HYDROAI_DB_DSN",
