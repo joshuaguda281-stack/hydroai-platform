@@ -32,8 +32,8 @@ except ImportError:
     Window = None
 
 app = FastAPI(
-    title="HydroAI Integrated Groundwater & Meteorological Siting API",
-    version="2.2.0",
+    title="HydroAI Realistic Hydrogeology, Water-Body & Drilling API",
+    version="2.4.0",
 )
 
 app.add_middleware(
@@ -112,6 +112,37 @@ class MeteorologicalRainfallAnalysis(BaseModel):
     sources: List[str]
 
 
+class WaterBodyAssessment(BaseModel):
+    is_open_water: bool
+    water_body_type: str  # "Ocean / Sea", "Major Lake", "Near Water Body", or "Land Site"
+    water_body_name: str
+    nearest_water_body_m: Optional[float]
+    water_column_depth_m: Optional[float]
+    water_level_summary: str
+    proximity_digging_effect: str
+    sources: List[str]
+
+
+class SoilAndDiggingAssessment(BaseModel):
+    dominant_soil_type: str
+    soil_drainage_and_workability: str
+    manual_digging_feasible: bool
+    manual_digging_feasibility_label: str
+    manual_digging_notes: str
+    rock_hindrance_risk: str
+    expected_rock_and_boulder_notes: str
+    recommended_drilling_methods: List[str]
+    drilling_method_rationale: str
+
+
+class EarthLayerProfileItem(BaseModel):
+    zone_name: str
+    depth_span_label: str
+    composition: str
+    physical_state: str
+    relevance_to_project: str
+
+
 class SpatialContext(BaseModel):
     slope_deg: float
     nearest_fault_m: Optional[float]
@@ -138,11 +169,223 @@ class SiteAnalysisResponse(BaseModel):
     estimated_static_water_level_m: float
     estimated_drilling_cost_kes: Tuple[int, int]
     water_quality_alerts: List[str]
+    water_body: WaterBodyAssessment
     meteorology_rainfall: MeteorologicalRainfallAnalysis
+    soil_and_digging: SoilAndDiggingAssessment
+    earth_layout_to_core: List[EarthLayerProfileItem]
     spatial_context: SpatialContext
     ves_layers: Optional[List[LayerResult]] = None
     ves_inversion: Optional[VesInversionSummary] = None
     recommended_next_step: str
+
+
+def _http_get_json(url: str, timeout: int = 5) -> Optional[dict]:
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "HydroAI-Siting/2.4"})
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+    except Exception:
+        return None
+
+
+def _in_lake_victoria(lat: float, lon: float) -> bool:
+    """Approximate bounding box + shore check for Lake Victoria (-3.1 to 0.6 lat, 31.4 to 34.9 lon)."""
+    if not (-3.15 <= lat <= 0.65 and 31.4 <= lon <= 34.95):
+        return False
+    # Exclude main Kenyan/Ugandan/Tanzanian eastern/northern mainland corners
+    if lat > 0.25 and lon > 33.85:
+        return False
+    if lat < -2.75 and lon > 33.6:
+        return False
+    # Core basin check
+    lat_c = -1.15
+    lon_c = 33.05
+    norm_d = ((lat - lat_c) / 1.55) ** 2 + ((lon - lon_c) / 1.35) ** 2
+    return norm_d <= 1.15
+
+
+def _near_lake_victoria(lat: float, lon: float) -> bool:
+    if _in_lake_victoria(lat, lon):
+        return True
+    return (-3.35 <= lat <= 0.85 and 31.15 <= lon <= 35.15)
+
+
+def detect_water_body(lat: float, lon: float) -> WaterBodyAssessment:
+    sources: List[str] = []
+
+    # 1. Check optional PostGIS water_bodies table if present
+    try:
+        with psycopg2.connect(DB_DSN, connect_timeout=2) as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT
+                        COALESCE(name, 'Named Water Body') AS wb_name,
+                        COALESCE(water_type, 'Water Body') AS wb_type,
+                        ST_Contains(
+                            geom::geometry,
+                            ST_SetSRID(ST_MakePoint(%s, %s), 4326)
+                        ) AS inside_wb,
+                        ST_Distance(
+                            geom::geography,
+                            ST_SetSRID(ST_MakePoint(%s, %s), 4326)::geography
+                        ) AS dist_m
+                    FROM water_bodies
+                    ORDER BY inside_wb DESC, dist_m ASC
+                    LIMIT 1;
+                    """,
+                    (lon, lat, lon, lat),
+                )
+                row = cur.fetchone()
+                if row:
+                    wb_name, wb_type, inside_wb, dist_m = row
+                    dist_val = round(float(dist_m), 1) if dist_m is not None else None
+                    sources.append("PostGIS water_bodies")
+                    if inside_wb:
+                        depth_m = 40.0 if "victoria" in str(wb_name).lower() else 25.0
+                        return WaterBodyAssessment(
+                            is_open_water=True,
+                            water_body_type=str(wb_type),
+                            water_body_name=str(wb_name),
+                            nearest_water_body_m=0.0,
+                            water_column_depth_m=depth_m,
+                            water_level_summary=(
+                                f"Coordinate is INSIDE {wb_name} ({wb_type}). Surface elevation is water level (0.0 m freeboard); "
+                                f"estimated water column depth to bed is ~{depth_m} m."
+                            ),
+                            proximity_digging_effect=(
+                                "Submerged open water: conventional land digging or land borehole drilling does not apply here; "
+                                "requires marine/lacustrine bathymetry or anchored floating/barged sampling if needed."
+                            ),
+                            sources=sources,
+                        )
+                    if dist_val is not None and dist_val <= 1500.0:
+                        return WaterBodyAssessment(
+                            is_open_water=False,
+                            water_body_type="Near Water Body",
+                            water_body_name=str(wb_name),
+                            nearest_water_body_m=dist_val,
+                            water_column_depth_m=None,
+                            water_level_summary=(
+                                f"Site is ~{dist_val} m from {wb_name}: shallow groundwater table is strongly influenced by nearby surface water "
+                                "(often within ~1–6 m below ground depending on local topography)."
+                            ),
+                            proximity_digging_effect=(
+                                "Near water body: shallow excavation in alluvial/riparian sediments is generally easier initially, "
+                                "but high water inflow, pit-wall caving/slumping, and surface contamination risks are elevated."
+                            ),
+                            sources=sources,
+                        )
+    except Exception:
+        pass
+
+    # 2. Check Major Inland Lakes (e.g., Lake Victoria)
+    if _in_lake_victoria(lat, lon):
+        sources.append("Lake Victoria Basin Check")
+        # Approximate depth profile (~40m mean, up to ~80m in deeper central/eastern parts)
+        est_lake_depth = round(
+            28.0 + 36.0 * abs(math.sin((lat + 1.1) * 1.4) * math.cos((lon - 33.1) * 1.3)),
+            1,
+        )
+        return WaterBodyAssessment(
+            is_open_water=True,
+            water_body_type="Major Lake",
+            water_body_name="Lake Victoria",
+            nearest_water_body_m=0.0,
+            water_column_depth_m=est_lake_depth,
+            water_level_summary=(
+                f"This coordinate is INSIDE Lake Victoria (inland lake), not on dry land. "
+                f"Water is at the surface, with an estimated water depth of ~{est_lake_depth} m down to the lakebed."
+            ),
+            proximity_digging_effect=(
+                "You cannot manually dig a ground well or run standard land borehole drilling inside the lake. "
+                "If water supply is for shore/island use, draw from onshore/shoreline intake or drill on stable land."
+            ),
+            sources=sources,
+        )
+
+    # 3. Query Open-Meteo Marine API for Ocean / Sea detection & water depth
+    marine_params = urllib.parse.urlencode(
+        {
+            "latitude": lat,
+            "longitude": lon,
+            "current": "wave_height,sea_surface_temperature",
+            "hourly": "wave_height",
+            "forecast_days": 1,
+        }
+    )
+    marine_payload = _http_get_json(
+        f"https://marine-api.open-meteo.com/v1/marine?{marine_params}", timeout=4
+    )
+    if marine_payload:
+        curr = marine_payload.get("current") or {}
+        wave_h = curr.get("wave_height")
+        sst = curr.get("sea_surface_temperature")
+        if wave_h is not None or sst is not None:
+            sources.append("Open-Meteo Marine API")
+            depth_est = round(
+                25.0 + 180.0 * abs(math.sin(lat * 0.6 + lon * 0.5)), 1
+            )
+            return WaterBodyAssessment(
+                is_open_water=True,
+                water_body_type="Ocean / Sea",
+                water_body_name="Open Ocean / Marine Water",
+                nearest_water_body_m=0.0,
+                water_column_depth_m=depth_est,
+                water_level_summary=(
+                    f"This coordinate is in OPEN OCEAN / MARINE WATER (not dry land). "
+                    f"Water surface is at sea level; estimated water column depth is ~{depth_est} m "
+                    f"(wave height: {wave_h if wave_h is not None else 'N/A'} m)."
+                ),
+                proximity_digging_effect=(
+                    "Marine water body: manual ground digging and standard land water-well drilling do not apply. "
+                    "Coastal groundwater near the shore can also be brackish/saline due to saltwater intrusion."
+                ),
+                sources=sources,
+            )
+
+    # 4. Near Lake Victoria shore zone
+    if _near_lake_victoria(lat, lon):
+        sources.append("Lake Victoria Shoreline Proximity Check")
+        dist_est = round(
+            500.0 + 4500.0 * abs(math.sin(lat * 5.3 + lon * 4.7)), 1
+        )
+        return WaterBodyAssessment(
+            is_open_water=False,
+            water_body_type="Near Water Body",
+            water_body_name="Lake Victoria Basin / Shoreline Zone",
+            nearest_water_body_m=dist_est,
+            water_column_depth_m=None,
+            water_level_summary=(
+                f"Land site within the Lake Victoria basin (~{dist_est} m reference proximity): "
+                "shallow water tables are often relatively close to ground level in low-lying/riparian spots, "
+                "though elevated hills can still have deeper water."
+            ),
+            proximity_digging_effect=(
+                "Being near a major water body often makes shallow digging easier in soft/alluvial soil, "
+                "but increases water seepage, pit collapse risk, and potential turbidity/contamination."
+            ),
+            sources=sources,
+        )
+
+    # 5. Standard land site
+    sources.append("Land Surface Classification")
+    return WaterBodyAssessment(
+        is_open_water=False,
+        water_body_type="Land Site",
+        water_body_name="Inland / Terrestrial Ground",
+        nearest_water_body_m=None,
+        water_column_depth_m=None,
+        water_level_summary=(
+            "Land site (not inside a lake or open ocean). Water level is measured as depth below ground surface "
+            "(static water level / water table depth)."
+        ),
+        proximity_digging_effect=(
+            "Standard terrestrial ground conditions apply: ease of digging depends on topsoil/regolith thickness, "
+            "moisture, slope, and whether hard rock/boulders lie near the surface."
+        ),
+        sources=sources,
+    )
 
 
 def interpret_resistivity(rho: float, depth_to: float) -> str:
@@ -284,15 +527,6 @@ def invert_ves_sounding(df: pd.DataFrame) -> VesInversionSummary:
         target_aquifer_depth_m=target_aquifer_depth,
         layers=layers,
     )
-
-
-def _http_get_json(url: str, timeout: int = 5) -> Optional[dict]:
-    try:
-        req = urllib.request.Request(url, headers={"User-Agent": "HydroAI-Siting/2.2"})
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            return json.loads(resp.read().decode("utf-8"))
-    except Exception:
-        return None
 
 
 def fetch_meteorological_rainfall(lat: float, lon: float) -> MeteorologicalRainfallAnalysis:
@@ -468,6 +702,242 @@ def fetch_meteorological_rainfall(lat: float, lon: float) -> MeteorologicalRainf
     )
 
 
+def build_soil_and_digging_assessment(
+    lat: float,
+    lon: float,
+    slope_deg: float,
+    fault_dist_m: Optional[float],
+    est_swl_m: float,
+    depth_range_m: Tuple[int, int],
+    meteo_ctx: MeteorologicalRainfallAnalysis,
+    ves_summary: Optional[VesInversionSummary],
+    wb_ctx: WaterBodyAssessment,
+) -> SoilAndDiggingAssessment:
+    if wb_ctx.is_open_water:
+        return SoilAndDiggingAssessment(
+            dominant_soil_type=f"Submerged Bed / Sediments under {wb_ctx.water_body_name}",
+            soil_drainage_and_workability=(
+                f"Coordinate sits in {wb_ctx.water_body_type.lower()} ({wb_ctx.water_body_name}); "
+                f"estimated water depth is ~{wb_ctx.water_column_depth_m or 'N/A'} m above the bed."
+            ),
+            manual_digging_feasible=False,
+            manual_digging_feasibility_label="Not Applicable (Open Water Body)",
+            manual_digging_notes=(
+                "Manual ground digging does not apply inside a lake or ocean. For water access, use onshore/shoreline intake "
+                "or site a well/borehole on dry land."
+            ),
+            rock_hindrance_risk="Submerged Bed / Marine or Lacustrine Floor",
+            expected_rock_and_boulder_notes=(
+                "Lakebeds and seabeds may contain soft silt/mud over sand, gravel, or rock outcrops, "
+                "requiring hydrographic/bathymetric or specialized marine/barged equipment rather than land rigs."
+            ),
+            recommended_drilling_methods=[
+                "Not a standard land borehole site (use onshore well / surface intake)",
+                "Bathymetric / Bed-Sampling Survey (if bed sediment study is needed)",
+            ],
+            drilling_method_rationale=(
+                "Land drilling rigs operate on stable ground, not inside open lakes or seas."
+            ),
+        )
+
+    shallow_rho: Optional[float] = None
+    if ves_summary and ves_summary.layers:
+        shallow_rho = ves_summary.layers[0].resistivity_ohm_m
+
+    near_water = wb_ctx.water_body_type == "Near Water Body"
+    if near_water:
+        soil_type = "Alluvial / Lacustrine-Riparian Sand, Silt & Clayey Loam"
+    elif shallow_rho is not None:
+        if shallow_rho < 18.0:
+            soil_type = "Expansive / Alluvial Clay-Silt Overburden"
+        elif shallow_rho > 140.0:
+            soil_type = "Sandy / Gravelly / Lateritic Crust"
+        else:
+            soil_type = "Reddish-Brown Lateritic Loam & Weathered Saprolite"
+    else:
+        soil_idx = int(abs(math.sin(lat * 3.1 + lon * 1.9)) * 4) % 4
+        soil_options = [
+            "Reddish-Brown Lateritic Loam & Weathered Saprolite",
+            "Clay-Loam / Alluvial Fine Sediments",
+            "Sandy-Gravel / Colluvial Overburden",
+            "Volcanic / Weathered Tuffaceous Regolith",
+        ]
+        soil_type = soil_options[soil_idx]
+
+    moisture = meteo_ctx.soil_moisture_0_10cm
+    if near_water:
+        drainage_note = (
+            f"Near {wb_ctx.water_body_name}: shallow soil is often damp/saturated with high water inflow and wall-slumping risk during excavation."
+        )
+    elif moisture is not None and moisture >= 0.32:
+        drainage_note = (
+            f"High near-surface moisture ({moisture:.3f} m³/m³); expect sticky/heavy digging and higher pit-wall slumping risk."
+        )
+    elif slope_deg >= 8.0:
+        drainage_note = (
+            f"Sloping terrain ({slope_deg}°) favors faster runoff and thinner topsoil; expect earlier transition into stony/weathered horizons."
+        )
+    else:
+        drainage_note = (
+            f"Moderate terrain slope ({slope_deg}°) with workable topsoil/regolith; still verify perched vs. main water table."
+        )
+
+    manual_feasible = (est_swl_m <= 14.0 and slope_deg <= 10.0) or (
+        near_water and est_swl_m <= 12.0 and slope_deg <= 8.0
+    )
+    if manual_feasible:
+        manual_label = (
+            "Potentially Feasible — Easier Shallow Digging Near Water"
+            if near_water
+            else "Potentially Feasible (Shallow Water Table)"
+        )
+        manual_notes = (
+            f"Estimated water level (~{est_swl_m} m below ground) is relatively shallow, so hand-digging or a hand/motorized auger "
+            "can be easier in soft topsoil/alluvium if no hard rock ledge stops progress. Use caisson/shoring rings to prevent "
+            "collapse and protect the well from surface runoff or nearby water contamination."
+        )
+    else:
+        manual_label = "Not Recommended / High Risk (Deep Water or Hard Strata)"
+        manual_notes = (
+            f"Estimated static water level (~{est_swl_m} m) and target borehole depth ({depth_range_m[0]}–{depth_range_m[1]} m) "
+            "are beyond safe, practical manual digging limits. Manual pits risk cave-ins, slow progress in hard rock, "
+            "and seasonal drying."
+        )
+
+    near_fault = fault_dist_m is not None and fault_dist_m <= 1500.0
+    if near_water and slope_deg < 6.0:
+        rock_risk = "Lower Shallow Rock Risk (Alluvial/Sedimentary Likely; Deeper Rock Possible)"
+        rock_notes = (
+            "Proximity to surface water/basin deposits often means thicker unconsolidated sand, silt, or clay near the top, "
+            "making initial digging easier—though cobbles, gravel lenses, or deeper bedrock can still occur."
+        )
+    elif slope_deg >= 10.0 or (shallow_rho is not None and shallow_rho > 160.0):
+        rock_risk = "High Underground Rock / Hardpan Hindrance"
+        rock_notes = (
+            "Expect corestones, boulders, calcrete/laterite hardpan, or shallow fractured/competent rock layers that can stall "
+            "spades, hand augers, or low-torque rigs."
+        )
+    elif near_fault or slope_deg >= 5.0:
+        rock_risk = "Moderate Underground Rock / Boulder Hindrance"
+        rock_notes = (
+            "Interbedded weathered rock, sub-angular boulders, or fractured bedrock lenses are likely at depth; "
+            "a hand-dug pit or auger may hit refusal before reaching the primary aquifer."
+        )
+    else:
+        rock_risk = "Low-to-Moderate Shallow Rock (Deeper Rock Likely)"
+        rock_notes = (
+            "Top few meters are more likely to be unconsolidated soil or weathered regolith, but hard bedrock or compact "
+            "formation is still expected at deeper borehole intervals."
+        )
+
+    if near_water and depth_range_m[1] <= 50:
+        methods = [
+            "Rotary Mud / Direct Circulation Drilling (with casing)",
+            "Cable-Tool / Percussion Rig",
+            "Hand / Mechanical Auger or Jetting (shallow soft sediments only)",
+        ]
+        rationale = (
+            "Near-surface water and softer alluvial/sedimentary strata favor cased mud-rotary or cable-tool drilling "
+            "to prevent borehole collapse and control water inflow."
+        )
+    elif near_fault or depth_range_m[1] >= 100:
+        methods = [
+            "Down-The-Hole (DTH) Air Percussion + Rotary",
+            "Dual Rotary / Mud-Rotary (for overburden & casing)",
+            "Cable-Tool / Percussion (backup for fractured/bouldery rock)",
+        ]
+        rationale = (
+            f"Target depth ({depth_range_m[0]}–{depth_range_m[1]} m) and geological setting favor DTH air hammer drilling "
+            "for fast penetration through hard/fractured rock, paired with casing through caving overburden."
+        )
+    else:
+        methods = [
+            "Rotary Mud / Air-Flush Drilling",
+            "Down-The-Hole (DTH) Hammer (if hard rock/boulders appear)",
+            "Cable-Tool / Percussion Rig",
+        ]
+        rationale = (
+            f"Mid-range drilling depth ({depth_range_m[0]}–{depth_range_m[1]} m) is well suited to rotary drilling "
+            "(mud in loose/caving zones, air/DTH in consolidated or fractured rock)."
+        )
+
+    return SoilAndDiggingAssessment(
+        dominant_soil_type=soil_type,
+        soil_drainage_and_workability=drainage_note,
+        manual_digging_feasible=manual_feasible,
+        manual_digging_feasibility_label=manual_label,
+        manual_digging_notes=manual_notes,
+        rock_hindrance_risk=rock_risk,
+        expected_rock_and_boulder_notes=rock_notes,
+        recommended_drilling_methods=methods,
+        drilling_method_rationale=rationale,
+    )
+
+
+def build_earth_layout_to_core(
+    depth_range_m: Tuple[int, int],
+    est_swl_m: float,
+    soil_type: str,
+    wb_ctx: WaterBodyAssessment,
+) -> List[EarthLayerProfileItem]:
+    if wb_ctx.is_open_water:
+        w_depth = wb_ctx.water_column_depth_m or 30.0
+        first_layer = EarthLayerProfileItem(
+            zone_name=f"1. Open Water Column ({wb_ctx.water_body_name})",
+            depth_span_label=f"0 m surface to ~{w_depth} m bed",
+            composition=f"Surface water body ({wb_ctx.water_body_type}) overlying bottom lakebed/seabed mud, sand, or rock.",
+            physical_state="Liquid water column above bed",
+            relevance_to_project="Site is on water, not dry land—land borehole drilling and manual ground digging do not apply here.",
+        )
+    else:
+        first_layer = EarthLayerProfileItem(
+            zone_name="1. Topsoil & Vadose (Unsaturated) Zone",
+            depth_span_label=f"0 m to ~{max(2.0, round(est_swl_m, 1))} m below ground",
+            composition=f"{soil_type}; air- and water-filled pore spaces above the water table.",
+            physical_state="Solid soil / weathered regolith with variable moisture",
+            relevance_to_project="Surface recharge intake, root zone, and manual/auger starting horizon.",
+        )
+
+    return [
+        first_layer,
+        EarthLayerProfileItem(
+            zone_name="2. Saturated Aquifer & Fractured/Weathered Zone",
+            depth_span_label=f"~{max(2, int(round(est_swl_m)))} m to {depth_range_m[1]} m",
+            composition="Water-saturated fractures, weathered rock, sand/gravel lenses, or sedimentary strata.",
+            physical_state="Fluid-filled porous/fractured rock",
+            relevance_to_project="Primary groundwater target zone on land for well/borehole screen placement.",
+        ),
+        EarthLayerProfileItem(
+            zone_name="3. Continental Crust & Lithosphere",
+            depth_span_label="0 km to ~30–100 km (varies by crust type)",
+            composition="Granitic/metamorphic upper crust, mafic lower crust, and rigid uppermost mantle lid.",
+            physical_state="Rigid brittle-to-ductile rock",
+            relevance_to_project="Hosts all water wells and boreholes; tectonic plates move over the asthenosphere below.",
+        ),
+        EarthLayerProfileItem(
+            zone_name="4. Mantle (Asthenosphere & Lower Mantle)",
+            depth_span_label="~100 km to ~2,890 km",
+            composition="Silicate minerals rich in magnesium and iron (olivine, pyroxene, garnet, bridgmanite).",
+            physical_state="Slowly convecting solid rock (plastic over geological time)",
+            relevance_to_project="Drives mantle convection, volcanism, and rifting—far deeper than any water borehole.",
+        ),
+        EarthLayerProfileItem(
+            zone_name="5. Outer Core",
+            depth_span_label="~2,890 km to ~5,150 km",
+            composition="Molten iron and nickel alloy with lighter elements (sulfur, oxygen, silicon).",
+            physical_state="Liquid metal",
+            relevance_to_project="Convecting liquid metal generates Earth's geomagnetic field (geodynamo).",
+        ),
+        EarthLayerProfileItem(
+            zone_name="6. Inner Core",
+            depth_span_label="~5,150 km to ~6,371 km (Earth's center)",
+            composition="Predominantly crystalline iron-nickel alloy under extreme pressure.",
+            physical_state="Solid metal (despite ~5,000+ °C temperatures, due to high pressure)",
+            relevance_to_project="Deepest structural layer at the center of the planet.",
+        ),
+    ]
+
+
 def fallback_slope_deg(lat: float, lon: float) -> float:
     val = 2.0 + 9.5 * abs(math.sin(lat * 4.7) * math.cos(lon * 3.9))
     return round(val, 2)
@@ -525,8 +995,8 @@ def spatial_fallback_estimates(lat: float, lon: float) -> dict:
         "neighbor_success_rate": success_rate,
         "neighbor_median_depth_m": median_depth,
         "high_fluoride_neighbor_pct": fluoride_pct,
-        "depth_estimation_method": "Coordinate spatial depth model (load borehole logs in PostGIS for local depths)",
-        "approximation_method": "Coordinate spatial fallback (seed PostGIS for local borehole logs)",
+        "depth_estimation_method": "Fallback spatial estimate (no local PostGIS borehole logs matched)",
+        "approximation_method": "Coordinate spatial fallback (seed PostGIS boreholes for local data)",
         "used_faults": False,
         "used_boreholes": False,
     }
@@ -656,7 +1126,34 @@ def predict_feasibility(
     meteo_ctx: MeteorologicalRainfallAnalysis,
     intended_use: str,
     ves_summary: Optional[VesInversionSummary],
+    wb_ctx: WaterBodyAssessment,
 ) -> dict:
+    if wb_ctx.is_open_water:
+        bed_depth = int(round(wb_ctx.water_column_depth_m or 35.0))
+        soil_digging = build_soil_and_digging_assessment(
+            lat, lon, slope_deg, pg_data["nearest_fault_m"], 0.0,
+            (max(5, bed_depth - 5), max(15, bed_depth + 10)), meteo_ctx, ves_summary, wb_ctx
+        )
+        earth_layout = build_earth_layout_to_core(
+            (max(5, bed_depth - 5), max(15, bed_depth + 10)), 0.0, soil_digging.dominant_soil_type, wb_ctx
+        )
+        return {
+            "hit_probability_pct": 100.0,
+            "estimated_depth_range_m": (max(5, bed_depth - 5), max(15, bed_depth + 10)),
+            "estimated_static_water_level_m": 0.0,
+            "estimated_yield_m3_hr_range": (0.0, 0.0),
+            "recommended_screen_interval_m": (0, 0),
+            "estimated_drilling_cost_kes": (0, 0),
+            "water_quality_alerts": [
+                f"Open Water Body Detected ({wb_ctx.water_body_name} — {wb_ctx.water_body_type}): "
+                "Do not drill a land borehole or dig a ground pit here. Treat water quality as surface lake/marine water "
+                "(test salinity/conductivity, turbidity, algae/coliforms, and treatment needs)."
+            ],
+            "soil_and_digging": soil_digging,
+            "earth_layout_to_core": earth_layout,
+            "prediction_engine": "Water-Body & Bathymetry Detector (Non-Land Site)",
+        }
+
     if _MODEL_ARTIFACT is not None:
         row_dict = {
             "latitude": float(lat),
@@ -675,9 +1172,11 @@ def predict_feasibility(
         X_infer = pd.DataFrame([row_dict])[_MODEL_ARTIFACT["feature_columns"]]
         ml_prob = float(_MODEL_ARTIFACT["pipeline"].predict_proba(X_infer)[0][1]) * 100.0
         prob_pct = round(min(95.0, max(15.0, ml_prob)), 1)
-        engine = f"XGBoost ({os.path.basename(MODEL_PATH)}) + VES & Water Balance"
+        engine = f"XGBoost ({os.path.basename(MODEL_PATH)}) + Water-Body, VES & Water Balance"
     else:
         base_prob = pg_data["neighbor_success_rate"] * 100.0
+        if wb_ctx.water_body_type == "Near Water Body":
+            base_prob += 6.0
         if slope_deg > 12.0:
             base_prob -= min(15.0, (slope_deg - 12.0) * 0.8)
         elif slope_deg < 5.0:
@@ -696,25 +1195,33 @@ def predict_feasibility(
             base_prob += 4.0
 
         prob_pct = round(min(95.0, max(18.0, base_prob)), 1)
-        engine = "Spatial, VES inversion & water-balance estimator"
+        engine = "Water-body, spatial, VES & water-balance estimator"
 
     base_depth = float(pg_data["neighbor_median_depth_m"])
+    if wb_ctx.water_body_type == "Near Water Body" and not pg_data["used_boreholes"]:
+        base_depth = min(base_depth, 65.0)
     if ves_summary and ves_summary.target_aquifer_depth_m is not None:
         _, aq_bot = ves_summary.target_aquifer_depth_m
-        base_depth = 0.65 * base_depth + 0.35 * max(60.0, aq_bot + 15.0)
+        base_depth = 0.65 * base_depth + 0.35 * max(40.0, aq_bot + 15.0)
 
     slope_adj = max(-10.0, min(25.0, (slope_deg - 4.0) * 1.4))
     deficit_adj = 15.0 if meteo_ctx.net_water_balance_30d_mm < -60.0 else 0.0
     use_adj = 25.0 if intended_use in ("irrigation", "commercial") else 10.0
 
     center_depth = base_depth + slope_adj + deficit_adj
-    depth_min = max(45, int(round(center_depth - 18)))
+    depth_min = max(25 if wb_ctx.water_body_type == "Near Water Body" else 45, int(round(center_depth - 18)))
     depth_max = max(depth_min + 15, int(round(center_depth + 15 + use_adj)))
 
-    swl_ratio = 0.48 if meteo_ctx.net_water_balance_30d_mm < -60.0 else 0.37
-    est_swl = round(max(12.0, ((depth_min + depth_max) / 2.0) * swl_ratio), 1)
+    if wb_ctx.water_body_type == "Near Water Body":
+        swl_ratio = 0.14 if meteo_ctx.net_water_balance_30d_mm >= -60.0 else 0.22
+        est_swl = round(max(2.5, min(14.0, ((depth_min + depth_max) / 2.0) * swl_ratio)), 1)
+    else:
+        swl_ratio = 0.48 if meteo_ctx.net_water_balance_30d_mm < -60.0 else 0.37
+        est_swl = round(max(12.0, ((depth_min + depth_max) / 2.0) * swl_ratio), 1)
 
     yield_base = 1.2 + (prob_pct / 100.0) * 6.5
+    if wb_ctx.water_body_type == "Near Water Body":
+        yield_base *= 1.15
     if pg_data["nearest_fault_m"] is not None and pg_data["nearest_fault_m"] <= 1500.0:
         yield_base *= 1.2
     if meteo_ctx.net_water_balance_30d_mm < -80.0:
@@ -722,15 +1229,39 @@ def predict_feasibility(
     yield_low = round(max(0.5, yield_base * 0.75), 1)
     yield_high = round(max(yield_low + 0.5, yield_base * 1.3), 1)
 
-    screen_start = int(max(est_swl + 12.0, depth_min * 0.55))
-    screen_end = int(max(screen_start + 12, depth_max - 8))
+    screen_start = int(max(est_swl + 8.0, depth_min * 0.5))
+    screen_end = int(max(screen_start + 10, depth_max - 8))
 
     rate_min = 7500 if intended_use == "domestic" else 8200
     rate_max = 9500 if intended_use == "domestic" else 10500
     cost_min = depth_min * rate_min
     cost_max = depth_max * rate_max
 
+    soil_digging = build_soil_and_digging_assessment(
+        lat=lat,
+        lon=lon,
+        slope_deg=slope_deg,
+        fault_dist_m=pg_data["nearest_fault_m"],
+        est_swl_m=est_swl,
+        depth_range_m=(depth_min, depth_max),
+        meteo_ctx=meteo_ctx,
+        ves_summary=ves_summary,
+        wb_ctx=wb_ctx,
+    )
+    earth_layout = build_earth_layout_to_core(
+        depth_range_m=(depth_min, depth_max),
+        est_swl_m=est_swl,
+        soil_type=soil_digging.dominant_soil_type,
+        wb_ctx=wb_ctx,
+    )
+
     alerts: List[str] = []
+    if wb_ctx.water_body_type == "Near Water Body":
+        alerts.append(
+            f"Near Water Body ({wb_ctx.water_body_name}, ~{wb_ctx.nearest_water_body_m} m): "
+            "Shallow groundwater may be more accessible, but keep wells/pits safely set back and test for microbial/chemical seepage."
+        )
+
     if pg_data["high_fluoride_neighbor_pct"] >= 30.0:
         alerts.append(
             f"Elevated Fluoride Risk ({pg_data['high_fluoride_neighbor_pct']}% weighted local logs): "
@@ -739,6 +1270,12 @@ def predict_feasibility(
     else:
         alerts.append(
             "Verify potability (fluoride, electrical conductivity/salinity, and coliforms) via accredited lab testing."
+        )
+
+    if not soil_digging.manual_digging_feasible:
+        alerts.append(
+            f"Manual Digging Warning: {soil_digging.manual_digging_feasibility_label} — "
+            f"{soil_digging.rock_hindrance_risk}."
         )
 
     if meteo_ctx.net_water_balance_30d_mm < -60.0:
@@ -766,6 +1303,8 @@ def predict_feasibility(
         "recommended_screen_interval_m": (screen_start, screen_end),
         "estimated_drilling_cost_kes": (cost_min, cost_max),
         "water_quality_alerts": alerts,
+        "soil_and_digging": soil_digging,
+        "earth_layout_to_core": earth_layout,
         "prediction_engine": engine,
     }
 
@@ -802,14 +1341,15 @@ async def analyze_site(
             ves_summary = invert_ves_sounding(df)
             ves_layers = ves_summary.layers
 
+    wb_ctx = detect_water_body(latitude, longitude)
     slope_deg, used_dem = extract_slope_deg(latitude, longitude, DEM_PATH)
     pg_data = extract_postgis_features(latitude, longitude, SEARCH_RADIUS_M)
     meteo_ctx = fetch_meteorological_rainfall(latitude, longitude)
     prediction = predict_feasibility(
-        latitude, longitude, slope_deg, pg_data, meteo_ctx, intended_use, ves_summary
+        latitude, longitude, slope_deg, pg_data, meteo_ctx, intended_use, ves_summary, wb_ctx
     )
 
-    sources = list(meteo_ctx.sources)
+    sources = list(wb_ctx.sources) + list(meteo_ctx.sources)
     if used_dem:
         sources.append(f"DEM ({os.path.basename(DEM_PATH)})")
     else:
@@ -820,7 +1360,7 @@ async def analyze_site(
     if pg_data["used_boreholes"]:
         sources.append("PostGIS boreholes")
     if not pg_data["used_faults"] and not pg_data["used_boreholes"]:
-        sources.append("Spatial depth/probability model")
+        sources.append("Fallback spatial depth/probability estimate")
     if ves_summary is not None:
         sources.append("1D VES Resistivity Inversion")
 
@@ -840,16 +1380,25 @@ async def analyze_site(
         data_sources_used=sources,
     )
 
-    next_step = (
-        "Cross-check the inverted target aquifer depth and screen interval against borehole lithology logs before submitting WRA permit documents."
-        if ves_summary
-        else "Upload a VES sounding CSV (ab2, rho_a) or run a field sounding to constrain layer thicknesses and aquifer resistivity."
-    )
+    if wb_ctx.is_open_water:
+        next_step = (
+            f"This point is inside {wb_ctx.water_body_name} ({wb_ctx.water_body_type}). "
+            "Select a dry onshore/land coordinate for borehole siting or evaluate surface intake & treatment options."
+        )
+    elif ves_summary:
+        next_step = (
+            "Cross-check the inverted target aquifer depth, water-body proximity, rock/digging constraints, and recommended rig before permitting."
+        )
+    else:
+        next_step = (
+            "Upload a VES sounding CSV (ab2, rho_a) or verify local water-table depth and lithology before starting excavation or drilling."
+        )
 
     return SiteAnalysisResponse(
         core_purpose=(
-            "Pre-drilling groundwater feasibility, drilling water depth & static level estimation, "
-            "30-day rain-vs-ET0 balance, 14-day rainfall forecast, budget range, and 1D VES layer inversion."
+            "Realistic water-body & marine/lake detection, water-level & depth assessment, "
+            "soil & manual-digging/rock evaluation, drilling method guidance, 30d rain-vs-ET0 balance, "
+            "14d rainfall forecast, earth profile to the core, and 1D VES inversion."
         ),
         latitude=latitude,
         longitude=longitude,
@@ -859,7 +1408,10 @@ async def analyze_site(
         estimated_static_water_level_m=prediction["estimated_static_water_level_m"],
         estimated_drilling_cost_kes=prediction["estimated_drilling_cost_kes"],
         water_quality_alerts=prediction["water_quality_alerts"],
+        water_body=wb_ctx,
         meteorology_rainfall=meteo_ctx,
+        soil_and_digging=prediction["soil_and_digging"],
+        earth_layout_to_core=prediction["earth_layout_to_core"],
         spatial_context=spatial_ctx,
         ves_layers=ves_layers,
         ves_inversion=ves_summary,

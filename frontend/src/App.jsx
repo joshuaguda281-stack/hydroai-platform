@@ -20,6 +20,9 @@ import {
   Search,
   CheckCircle2,
   FileSpreadsheet,
+  Pickaxe,
+  Globe,
+  Waves,
 } from "lucide-react";
 
 import markerIcon2x from "leaflet/dist/images/marker-icon-2x.png";
@@ -347,6 +350,7 @@ export default function App() {
   };
 
   const showDualCharts = Boolean(report?.meteorology_rainfall) || vesCurvePoints.length >= 2;
+  const isOpenWater = Boolean(report?.water_body?.is_open_water);
 
   return (
     <div
@@ -417,7 +421,7 @@ export default function App() {
       <aside
         style={{
           ...styles.sidebar,
-          width: isMobile ? "100%" : "460px",
+          width: isMobile ? "100%" : "475px",
           maxWidth: "100%",
           overflowY: isMobile ? "visible" : "auto",
           order: isMobile ? 2 : 1,
@@ -429,7 +433,7 @@ export default function App() {
             <h1 style={styles.title}>HydroAI Borehole Siting</h1>
           </div>
           <p style={styles.subtitle}>
-            Search a place name or click the satellite map to estimate drilling depth, yield, rainfall &amp; groundwater feasibility.
+            Detects lakes, oceans &amp; water-body proximity, water levels, soil, rock/digging risks, drilling rigs, rainfall &amp; earth layout.
           </p>
         </header>
 
@@ -440,7 +444,7 @@ export default function App() {
           <div style={styles.searchRow}>
             <input
               type="text"
-              placeholder="Type area, town, or location..."
+              placeholder="Type area, town, lake, or location..."
               value={placeQuery}
               onChange={(e) => setPlaceQuery(e.target.value)}
               style={styles.input}
@@ -518,7 +522,7 @@ export default function App() {
           {vesCurvePoints.length >= 2 && <VesCurveChart points={vesCurvePoints} />}
 
           <button type="submit" disabled={loading} style={styles.primaryBtn}>
-            {loading ? "Analyzing Subsurface & Rainfall..." : "Run Full Site Analysis"}
+            {loading ? "Checking Water Body, Soil & Subsurface..." : "Run Full Site Analysis"}
           </button>
         </form>
 
@@ -533,37 +537,101 @@ export default function App() {
           <div style={styles.reportCard}>
             <div style={styles.purposeNote}>{report.core_purpose}</div>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <h2 style={styles.reportTitle}>Borehole Depth, Rainfall &amp; Feasibility</h2>
+              <h2 style={styles.reportTitle}>Site &amp; Water Assessment</h2>
               <span style={{ fontSize: "11px", color: "#64748b" }}>
                 {report.latitude}, {report.longitude}
               </span>
             </div>
 
-            <div style={styles.metricsGrid}>
-              <div style={styles.metricBox}>
-                <span style={styles.metricLabel}>Water Hit Probability</span>
-                <strong style={styles.metricValue}>{report.hit_probability_pct}%</strong>
+            {report.water_body && (
+              <div
+                style={{
+                  ...styles.waterBodyBox,
+                  backgroundColor: isOpenWater ? "#e0f2fe" : "#ecfeff",
+                  borderColor: isOpenWater ? "#0284c7" : "#67e8f9",
+                }}
+              >
+                <div style={styles.sectionTitle}>
+                  <Waves size={15} color="#0369a1" />
+                  <span>
+                    Water Body Status: {report.water_body.water_body_type} ({report.water_body.water_body_name})
+                  </span>
+                </div>
+                <div style={{ fontSize: "11px", color: "#0f172a", lineHeight: 1.45 }}>
+                  <div>{report.water_body.water_level_summary}</div>
+                  <div style={{ marginTop: "4px", color: "#334155" }}>
+                    <strong>Digging &amp; Access Impact:</strong> {report.water_body.proximity_digging_effect}
+                  </div>
+                </div>
               </div>
-              <div style={styles.metricBox}>
-                <span style={styles.metricLabel}>Drilling Water Depth</span>
-                <strong style={styles.metricValue}>
-                  {report.estimated_depth_range_m[0]}–{report.estimated_depth_range_m[1]} m
-                </strong>
-                <span style={{ fontSize: "10px", color: "#475569", display: "block", marginTop: "2px" }}>
-                  SWL: ~{report.estimated_static_water_level_m} m • Yield:{" "}
-                  {report.spatial_context?.estimated_yield_m3_hr_range?.[0]}–
-                  {report.spatial_context?.estimated_yield_m3_hr_range?.[1]} m³/h
-                </span>
-              </div>
-            </div>
+            )}
 
-            <div style={styles.costBox}>
-              <span style={styles.metricLabel}>Est. Drilling &amp; Equipping Range</span>
-              <strong style={styles.costValue}>
-                KSh {report.estimated_drilling_cost_kes[0].toLocaleString()} –{" "}
-                {report.estimated_drilling_cost_kes[1].toLocaleString()}
-              </strong>
-            </div>
+            {isOpenWater ? (
+              <div style={styles.openWaterNotice}>
+                <strong>Submerged Water Body:</strong> This point is on water (
+                {report.water_body?.water_body_name}), not dry land. Land borehole depth, casing screen,
+                and KSh land-drilling cost estimates are not applicable here.
+              </div>
+            ) : (
+              <>
+                <div style={styles.metricsGrid}>
+                  <div style={styles.metricBox}>
+                    <span style={styles.metricLabel}>Water Hit Probability</span>
+                    <strong style={styles.metricValue}>{report.hit_probability_pct}%</strong>
+                  </div>
+                  <div style={styles.metricBox}>
+                    <span style={styles.metricLabel}>Est. Borehole Depth</span>
+                    <strong style={styles.metricValue}>
+                      {report.estimated_depth_range_m[0]}–{report.estimated_depth_range_m[1]} m
+                    </strong>
+                    <span style={{ fontSize: "10px", color: "#475569", display: "block", marginTop: "2px" }}>
+                      Water Level Below Ground (SWL): ~{report.estimated_static_water_level_m} m • Yield:{" "}
+                      {report.spatial_context?.estimated_yield_m3_hr_range?.[0]}–
+                      {report.spatial_context?.estimated_yield_m3_hr_range?.[1]} m³/h
+                    </span>
+                  </div>
+                </div>
+
+                <div style={styles.costBox}>
+                  <span style={styles.metricLabel}>Est. Land Drilling &amp; Equipping Range</span>
+                  <strong style={styles.costValue}>
+                    KSh {report.estimated_drilling_cost_kes[0].toLocaleString()} –{" "}
+                    {report.estimated_drilling_cost_kes[1].toLocaleString()}
+                  </strong>
+                </div>
+              </>
+            )}
+
+            {report.soil_and_digging && (
+              <div style={styles.soilBox}>
+                <div style={styles.sectionTitle}>
+                  <Pickaxe size={15} color="#7c2d12" /> Soil, Manual Digging, Rocks &amp; Drilling Rigs
+                </div>
+                <div style={{ fontSize: "11px", color: "#1e293b", lineHeight: 1.5 }}>
+                  <div><strong>Soil / Bed Material:</strong> {report.soil_and_digging.dominant_soil_type}</div>
+                  <div><strong>Workability / Moisture:</strong> {report.soil_and_digging.soil_drainage_and_workability}</div>
+                  <div>
+                    <strong>Manual Digging:</strong> {report.soil_and_digging.manual_digging_feasibility_label}
+                  </div>
+                  <p style={{ margin: "3px 0", color: "#334155" }}>
+                    {report.soil_and_digging.manual_digging_notes}
+                  </p>
+                  <div>
+                    <strong>Rock Hindrance:</strong> {report.soil_and_digging.rock_hindrance_risk}
+                  </div>
+                  <p style={{ margin: "3px 0", color: "#334155" }}>
+                    {report.soil_and_digging.expected_rock_and_boulder_notes}
+                  </p>
+                  <div style={{ marginTop: "4px" }}>
+                    <strong>Drilling / Access Guidance:</strong>{" "}
+                    {report.soil_and_digging.recommended_drilling_methods?.join(" • ")}
+                  </div>
+                  <p style={{ margin: "2px 0 0", color: "#334155" }}>
+                    {report.soil_and_digging.drilling_method_rationale}
+                  </p>
+                </div>
+              </div>
+            )}
 
             {showDualCharts && (
               <div
@@ -582,7 +650,7 @@ export default function App() {
             {report.meteorology_rainfall && (
               <div style={styles.weatherBox}>
                 <div style={styles.sectionTitle}>
-                  <CloudRain size={15} color="#0369a1" /> Meteorological Rainfall &amp; Water Availability
+                  <CloudRain size={15} color="#0369a1" /> Meteorological Rainfall &amp; Water Balance
                 </div>
                 <div style={{ fontSize: "12px", fontWeight: 600, color: "#0c4a6e" }}>
                   {report.meteorology_rainfall.water_availability_status}
@@ -624,17 +692,19 @@ export default function App() {
             {report.spatial_context && (
               <div style={styles.spatialBox}>
                 <div style={{ fontWeight: 700, fontSize: "12px", marginBottom: "4px" }}>
-                  Subsurface &amp; Depth Basis
+                  Subsurface &amp; Data Basis
                 </div>
                 <div style={{ fontSize: "11px", color: "#334155", lineHeight: 1.5 }}>
                   <div>Depth Basis: {report.spatial_context.depth_estimation_method}</div>
-                  <div>
-                    Recommended Screen / Intake:{" "}
-                    <strong>
-                      {report.spatial_context.recommended_screen_interval_m?.[0]}–
-                      {report.spatial_context.recommended_screen_interval_m?.[1]} m
-                    </strong>
-                  </div>
+                  {!isOpenWater && (
+                    <div>
+                      Recommended Screen / Intake:{" "}
+                      <strong>
+                        {report.spatial_context.recommended_screen_interval_m?.[0]}–
+                        {report.spatial_context.recommended_screen_interval_m?.[1]} m
+                      </strong>
+                    </div>
+                  )}
                   <div>Slope: <strong>{report.spatial_context.slope_deg}°</strong></div>
                   <div>
                     Nearest Fault:{" "}
@@ -655,6 +725,40 @@ export default function App() {
               </div>
             )}
 
+            {report.earth_layout_to_core && report.earth_layout_to_core.length > 0 && (
+              <div style={styles.earthBox}>
+                <div style={styles.sectionTitle}>
+                  <Globe size={15} color="#1e3a8a" /> Earth Layout: Surface to Core
+                </div>
+                <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+                  {report.earth_layout_to_core.map((item, idx) => (
+                    <div
+                      key={idx}
+                      style={{
+                        backgroundColor: "#ffffff",
+                        border: "1px solid #dbeafe",
+                        borderRadius: "5px",
+                        padding: "6px",
+                        fontSize: "10.5px",
+                        lineHeight: 1.4,
+                      }}
+                    >
+                      <div style={{ fontWeight: 700, color: "#0f172a" }}>
+                        {item.zone_name}{" "}
+                        <span style={{ fontWeight: 500, color: "#475569" }}>
+                          ({item.depth_span_label})
+                        </span>
+                      </div>
+                      <div style={{ color: "#334155" }}>{item.composition}</div>
+                      <div style={{ color: "#475569" }}>
+                        State: {item.physical_state} • {item.relevance_to_project}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {report.water_quality_alerts?.map((item, idx) => (
               <div key={idx} style={styles.alertBox}>
                 {item}
@@ -662,10 +766,28 @@ export default function App() {
             ))}
 
             {report.ves_inversion && (
-              <div style={{ fontSize: "11px", color: "#0f172a", backgroundColor: "#f8fafc", padding: "6px 8px", borderRadius: "6px", border: "1px solid #e2e8f0" }}>
-                <strong>1D VES Inversion:</strong> {report.ves_inversion.stations_count} stations ({report.ves_inversion.ab2_min_m}–{report.ves_inversion.ab2_max_m} m AB/2) • RMS Error: <strong>{report.ves_inversion.rms_error_pct}%</strong>
+              <div
+                style={{
+                  fontSize: "11px",
+                  color: "#0f172a",
+                  backgroundColor: "#f8fafc",
+                  padding: "6px 8px",
+                  borderRadius: "6px",
+                  border: "1px solid #e2e8f0",
+                }}
+              >
+                <strong>1D VES Inversion:</strong> {report.ves_inversion.stations_count} stations (
+                {report.ves_inversion.ab2_min_m}–{report.ves_inversion.ab2_max_m} m AB/2) • RMS Error:{" "}
+                <strong>{report.ves_inversion.rms_error_pct}%</strong>
                 {report.ves_inversion.target_aquifer_depth_m && (
-                  <> • Target Aquifer: <strong>{report.ves_inversion.target_aquifer_depth_m[0]}–{report.ves_inversion.target_aquifer_depth_m[1]} m</strong></>
+                  <>
+                    {" "}
+                    • Target Aquifer:{" "}
+                    <strong>
+                      {report.ves_inversion.target_aquifer_depth_m[0]}–
+                      {report.ves_inversion.target_aquifer_depth_m[1]} m
+                    </strong>
+                  </>
                 )}
               </div>
             )}
@@ -688,7 +810,9 @@ export default function App() {
                     {report.ves_layers.map((l) => (
                       <tr key={l.layer}>
                         <td style={styles.td}>{l.layer}</td>
-                        <td style={styles.td}>{l.depth_from_m}–{l.depth_to_m}</td>
+                        <td style={styles.td}>
+                          {l.depth_from_m}–{l.depth_to_m}
+                        </td>
                         <td style={styles.td}>{l.resistivity_ohm_m}</td>
                         <td style={styles.td}>{l.hydro_interpretation}</td>
                       </tr>
@@ -846,6 +970,20 @@ const styles = {
     gap: "10px",
   },
   reportTitle: { margin: 0, fontSize: "15px" },
+  waterBodyBox: {
+    border: "1px solid #bae6fd",
+    padding: "8px",
+    borderRadius: "6px",
+  },
+  openWaterNotice: {
+    backgroundColor: "#fef3c7",
+    border: "1px solid #f59e0b",
+    color: "#78350f",
+    padding: "8px",
+    borderRadius: "6px",
+    fontSize: "11.5px",
+    lineHeight: 1.4,
+  },
   metricsGrid: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" },
   metricBox: {
     backgroundColor: "#f8fafc",
@@ -862,6 +1000,12 @@ const styles = {
     border: "1px solid #bae6fd",
   },
   costValue: { fontSize: "14px", color: "#0369a1" },
+  soilBox: {
+    backgroundColor: "#fff7ed",
+    border: "1px solid #fed7aa",
+    padding: "8px",
+    borderRadius: "6px",
+  },
   weatherBox: {
     backgroundColor: "#f0f9ff",
     border: "1px solid #bae6fd",
@@ -887,6 +1031,12 @@ const styles = {
   spatialBox: {
     backgroundColor: "#f8fafc",
     border: "1px solid #e2e8f0",
+    padding: "8px",
+    borderRadius: "6px",
+  },
+  earthBox: {
+    backgroundColor: "#eff6ff",
+    border: "1px solid #bfdbfe",
     padding: "8px",
     borderRadius: "6px",
   },
