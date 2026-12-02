@@ -10,9 +10,14 @@ from typing import List, Optional, Tuple
 import numpy as np
 import pandas as pd
 import psycopg2
-from fastapi import FastAPI, File, Form, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
+
+try:
+    from scipy.optimize import least_squares
+except ImportError:
+    least_squares = None
 
 try:
     import joblib
@@ -26,7 +31,10 @@ except ImportError:
     rasterio = None
     Window = None
 
-app = FastAPI(title="HydroAI Groundwater & Meteorological Siting API")
+app = FastAPI(
+    title="HydroAI Integrated Groundwater & Meteorological Siting API",
+    version="2.2.0",
+)
 
 app.add_middleware(
     CORSMiddleware,
@@ -70,9 +78,21 @@ _MODEL_ARTIFACT = load_model_artifact(MODEL_PATH)
 
 class LayerResult(BaseModel):
     layer: int
+    depth_from_m: float
+    depth_to_m: float
     thickness_m: float
     resistivity_ohm_m: float
+    anomaly_flag: Optional[str] = None
     hydro_interpretation: str
+
+
+class VesInversionSummary(BaseModel):
+    stations_count: int
+    ab2_min_m: float
+    ab2_max_m: float
+    rms_error_pct: float
+    target_aquifer_depth_m: Optional[Tuple[float, float]]
+    layers: List[LayerResult]
 
 
 class MeteorologicalRainfallAnalysis(BaseModel):
@@ -82,8 +102,11 @@ class MeteorologicalRainfallAnalysis(BaseModel):
     wet_days_next_14d: int
     max_daily_rain_mm: float
     recent_30d_rain_mm: float
+    recent_30d_et0_mm: float
+    net_water_balance_30d_mm: float
     seasonal_3m_rain_mm: float
     soil_moisture_0_10cm: Optional[float]
+    daily_forecast_14d_mm: List[float]
     water_availability_status: str
     meteorological_outlook: str
     sources: List[str]
@@ -96,6 +119,8 @@ class SpatialContext(BaseModel):
     neighbor_success_rate_pct: float
     neighbor_median_depth_m: float
     estimated_static_water_level_m: float
+    estimated_yield_m3_hr_range: Tuple[float, float]
+    recommended_screen_interval_m: Tuple[int, int]
     high_fluoride_neighbor_pct: float
     depth_estimation_method: str
     approximation_method: str
@@ -107,6 +132,7 @@ class SiteAnalysisResponse(BaseModel):
     core_purpose: str
     latitude: float
     longitude: float
+    intended_use: str
     hit_probability_pct: float
     estimated_depth_range_m: Tuple[int, int]
     estimated_static_water_level_m: float
@@ -115,43 +141,154 @@ class SiteAnalysisResponse(BaseModel):
     meteorology_rainfall: MeteorologicalRainfallAnalysis
     spatial_context: SpatialContext
     ves_layers: Optional[List[LayerResult]] = None
+    ves_inversion: Optional[VesInversionSummary] = None
     recommended_next_step: str
 
 
-def interpret_resistivity(rho: float, depth: float) -> str:
-    if depth < 15:
-        return "Overburden / Topsoil / Laterite"
-    if rho < 15:
-        return "Clay-rich or Saline Water Zone (Check Conductivity)"
-    if rho <= 120:
-        return "Weathered / Fractured Zone (Target Aquifer Potential)"
-    return "Fresh Compact Bedrock (Low Permeability)"
+def interpret_resistivity(rho: float, depth_to: float) -> str:
+    if depth_to <= 15.0:
+        return "Overburden / Topsoil / Lateritic Cover"
+    if rho < 15.0:
+        return "Clay-Rich Horizon or Saline/Brackish Zone (Verify EC)"
+    if rho <= 120.0:
+        return "Weathered / Fractured Zone (Primary Aquifer Target)"
+    return "Fresh Compact Bedrock / Basalt / Basement (Low Permeability)"
 
 
-def analyze_ves_csv(df: pd.DataFrame) -> List[LayerResult]:
-    df = df.sort_values("ab2").reset_index(drop=True)
+def _forward_schlumberger_approx(
+    ab2_arr: np.ndarray, thicknesses: np.ndarray, resistivities: np.ndarray
+) -> np.ndarray:
+    n_layers = len(resistivities)
+    cum_h = np.concatenate(([0.0], np.cumsum(thicknesses)))
+    pred = np.zeros_like(ab2_arr, dtype=float)
+
+    for idx, spacing in enumerate(ab2_arr):
+        eff_depth = 0.42 * spacing
+        weights = np.zeros(n_layers, dtype=float)
+        for k in range(n_layers):
+            top = cum_h[k]
+            bot = cum_h[k + 1] if k < n_layers - 1 else eff_depth * 3.0
+            center = 0.5 * (top + min(bot, eff_depth * 2.5))
+            sigma = max(4.0, 0.25 * spacing)
+            overlap = math.exp(-0.5 * ((center - eff_depth) / sigma) ** 2)
+            layer_span = max(1.0, min(bot, eff_depth * 2.5) - top)
+            weights[k] = max(1e-4, overlap * math.log1p(layer_span))
+        weights /= np.sum(weights)
+        pred[idx] = float(np.sum(weights * resistivities))
+
+    return pred
+
+
+def invert_ves_sounding(df: pd.DataFrame) -> VesInversionSummary:
+    df.columns = [str(c).strip().lower() for c in df.columns]
+    if "rhoa" in df.columns and "rho_a" not in df.columns:
+        df = df.rename(columns={"rhoa": "rho_a"})
+
+    if "ab2" not in df.columns or "rho_a" not in df.columns:
+        raise HTTPException(
+            status_code=400,
+            detail="VES CSV must contain 'ab2' and 'rho_a' columns.",
+        )
+
+    clean = df.copy()
+    clean["ab2"] = pd.to_numeric(clean["ab2"], errors="coerce")
+    clean["rho_a"] = pd.to_numeric(clean["rho_a"], errors="coerce")
+    clean = clean.dropna(subset=["ab2", "rho_a"])
+    clean = clean[(clean["ab2"] > 0) & (clean["rho_a"] > 0)]
+    clean = clean.sort_values("ab2").reset_index(drop=True)
+
+    if len(clean) < 3:
+        raise HTTPException(
+            status_code=400,
+            detail="VES CSV requires at least 3 valid positive 'ab2' and 'rho_a' measurements for inversion.",
+        )
+
+    ab2 = clean["ab2"].to_numpy(dtype=float)
+    rho_obs = clean["rho_a"].to_numpy(dtype=float)
+
+    num_layers = 4 if len(clean) >= 6 else 3
+    max_h = max(25.0, float(ab2.max()) * 0.45)
+
+    init_h = np.full(num_layers - 1, max_h / num_layers, dtype=float)
+    q_splits = np.array_split(rho_obs, num_layers)
+    init_rho = np.array([float(np.median(grp)) for grp in q_splits], dtype=float)
+    init_rho = np.clip(init_rho, 2.0, 5000.0)
+
+    x0 = np.concatenate([init_h, init_rho])
+    lb = np.concatenate([np.full(num_layers - 1, 1.0), np.full(num_layers, 1.0)])
+    ub = np.concatenate(
+        [np.full(num_layers - 1, max_h), np.full(num_layers, 10000.0)]
+    )
+
+    if least_squares is not None:
+        def residuals(params: np.ndarray) -> np.ndarray:
+            h_vec = params[: num_layers - 1]
+            r_vec = params[num_layers - 1 :]
+            r_pred = _forward_schlumberger_approx(ab2, h_vec, r_vec)
+            return np.log10(np.maximum(r_pred, 1e-3)) - np.log10(rho_obs)
+
+        sol = least_squares(residuals, x0, bounds=(lb, ub), max_nfev=250)
+        h_fit = sol.x[: num_layers - 1]
+        r_fit = sol.x[num_layers - 1 :]
+    else:
+        h_fit = init_h
+        r_fit = init_rho
+
+    r_pred_final = _forward_schlumberger_approx(ab2, h_fit, r_fit)
+    rel_err = np.abs(r_pred_final - rho_obs) / np.maximum(rho_obs, 1e-3)
+    rms_pct = round(float(np.sqrt(np.mean(rel_err**2)) * 100.0), 2)
+
     layers: List[LayerResult] = []
-    cum_depth = 0.0
+    cum_top = 0.0
+    prev_rho: Optional[float] = None
+    target_aquifer_depth: Optional[Tuple[float, float]] = None
 
-    for idx, row in df.iterrows():
-        ab2 = float(row["ab2"])
-        rho_a = float(row["rho_a"])
-        est_thickness = round(max(5.0, ab2 * 0.35), 1)
-        cum_depth += est_thickness
+    for i in range(num_layers):
+        rho_val = round(float(r_fit[i]), 1)
+        if i < num_layers - 1:
+            thick_val = round(float(h_fit[i]), 1)
+            bot_val = round(cum_top + thick_val, 1)
+        else:
+            bot_val = round(max(cum_top + 15.0, float(ab2.max()) * 0.45), 1)
+            thick_val = round(bot_val - cum_top, 1)
+
+        interp = interpret_resistivity(rho_val, bot_val)
+        if target_aquifer_depth is None and 15.0 <= rho_val <= 120.0 and bot_val > 15.0:
+            target_aquifer_depth = (round(cum_top, 1), bot_val)
+
+        anomaly = None
+        if prev_rho is not None and prev_rho > 0:
+            ratio = rho_val / prev_rho
+            if ratio >= 3.0 or ratio <= 0.33:
+                anomaly = "Sharp resistivity contrast across boundary"
+
         layers.append(
             LayerResult(
-                layer=idx + 1,
-                thickness_m=est_thickness,
-                resistivity_ohm_m=round(rho_a, 1),
-                hydro_interpretation=interpret_resistivity(rho_a, cum_depth),
+                layer=i + 1,
+                depth_from_m=round(cum_top, 1),
+                depth_to_m=bot_val,
+                thickness_m=thick_val,
+                resistivity_ohm_m=rho_val,
+                anomaly_flag=anomaly,
+                hydro_interpretation=interp,
             )
         )
-    return layers[:4]
+        cum_top = bot_val
+        prev_rho = rho_val
+
+    return VesInversionSummary(
+        stations_count=len(clean),
+        ab2_min_m=round(float(ab2.min()), 1),
+        ab2_max_m=round(float(ab2.max()), 1),
+        rms_error_pct=rms_pct,
+        target_aquifer_depth_m=target_aquifer_depth,
+        layers=layers,
+    )
 
 
 def _http_get_json(url: str, timeout: int = 5) -> Optional[dict]:
     try:
-        req = urllib.request.Request(url, headers={"User-Agent": "HydroAI-Siting/1.0"})
+        req = urllib.request.Request(url, headers={"User-Agent": "HydroAI-Siting/2.2"})
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             return json.loads(resp.read().decode("utf-8"))
     except Exception:
@@ -165,7 +302,7 @@ def fetch_meteorological_rainfall(lat: float, lon: float) -> MeteorologicalRainf
             "latitude": lat,
             "longitude": lon,
             "current": "temperature_2m,precipitation",
-            "daily": "precipitation_sum",
+            "daily": "precipitation_sum,et0_fao_evapotranspiration",
             "hourly": "soil_moisture_0_to_10cm",
             "past_days": 30,
             "forecast_days": 14,
@@ -194,11 +331,18 @@ def fetch_meteorological_rainfall(lat: float, lon: float) -> MeteorologicalRainf
     )
 
     if forecast_payload:
-        sources.append("Open-Meteo Forecast & 30d Daily Rain")
+        sources.append("Open-Meteo 14d Forecast, 30d Rain & ET0")
         current_temp = forecast_payload.get("current", {}).get("temperature_2m")
         daily_precip = [
             float(x)
             for x in (forecast_payload.get("daily", {}).get("precipitation_sum") or [])
+            if x is not None
+        ]
+        daily_et0 = [
+            float(x)
+            for x in (
+                forecast_payload.get("daily", {}).get("et0_fao_evapotranspiration") or []
+            )
             if x is not None
         ]
 
@@ -209,12 +353,22 @@ def fetch_meteorological_rainfall(lat: float, lon: float) -> MeteorologicalRainf
             recent_30d_vals = []
             forecast_14d_vals = daily_precip
 
-        forecast_7d_vals = forecast_14d_vals[:7]
+        recent_30d_et0_vals = (
+            daily_et0[:-14] if len(daily_et0) > 14 else daily_et0[:30]
+        )
+        recent_30d_et0 = round(sum(recent_30d_et0_vals), 1)
+
+        daily_14d_rounded = [round(max(0.0, v), 1) for v in forecast_14d_vals[:14]]
+        while len(daily_14d_rounded) < 14:
+            daily_14d_rounded.append(0.0)
+
+        forecast_7d_vals = daily_14d_rounded[:7]
         recent_30d_rain = round(sum(recent_30d_vals), 1)
+        net_balance_30d = round(recent_30d_rain - recent_30d_et0, 1)
         forecast_7d_rain = round(sum(forecast_7d_vals), 1)
-        forecast_14d_rain = round(sum(forecast_14d_vals), 1)
-        wet_days_14d = sum(1 for r in forecast_14d_vals if r >= 1.0)
-        max_daily_rain = round(max(forecast_14d_vals), 1) if forecast_14d_vals else 0.0
+        forecast_14d_rain = round(sum(daily_14d_rounded), 1)
+        wet_days_14d = sum(1 for r in daily_14d_rounded if r >= 1.0)
+        max_daily_rain = round(max(daily_14d_rounded), 1) if daily_14d_rounded else 0.0
 
         soil_vals = [
             float(x)
@@ -237,26 +391,26 @@ def fetch_meteorological_rainfall(lat: float, lon: float) -> MeteorologicalRainf
 
         seasonal_3m_rain = round(prior_60d_rain + recent_30d_rain, 1)
 
-        if forecast_14d_rain >= 60.0 or wet_days_14d >= 6:
-            status = "Active Rainy / High Recharge Forecast"
+        if forecast_14d_rain >= 60.0 or (wet_days_14d >= 6 and net_balance_30d >= -20.0):
+            status = "Active Rainy / Positive Recharge Potential"
             outlook = (
-                f"Forecast projects {forecast_7d_rain} mm over 7 days and {forecast_14d_rain} mm over 14 days "
-                f"({wet_days_14d} wet days, peak {max_daily_rain} mm/day; ~90d cumulative {seasonal_3m_rain} mm). "
-                "Strong surface infiltration supports recharge, though deep fractured zones still govern yield."
+                f"Forecast projects {forecast_7d_rain} mm (7d) and {forecast_14d_rain} mm (14d) across {wet_days_14d} wet days "
+                f"(peak {max_daily_rain} mm/day; ~30d rain {recent_30d_rain} mm vs ET0 {recent_30d_et0} mm, "
+                f"net 30d balance {net_balance_30d:+.1f} mm; ~90d total {seasonal_3m_rain} mm)."
             )
         elif forecast_14d_rain >= 20.0 or recent_30d_rain >= 50.0:
-            status = "Moderate / Intermittent Rainfall"
+            status = "Moderate Rainfall / Partial Evapotranspiration Offset"
             outlook = (
-                f"Forecast shows {forecast_7d_rain} mm (7d) and {forecast_14d_rain} mm (14d) across {wet_days_14d} wet days, "
-                f"with {recent_30d_rain} mm over the past ~30 days (~90d total {seasonal_3m_rain} mm). "
-                "Target deeper or fault-associated aquifers rather than shallow seasonal moisture."
+                f"Forecast shows {forecast_7d_rain} mm (7d) and {forecast_14d_rain} mm (14d) across {wet_days_14d} wet days "
+                f"(~30d rain {recent_30d_rain} mm vs ET0 {recent_30d_et0} mm, net balance {net_balance_30d:+.1f} mm; "
+                f"~90d total {seasonal_3m_rain} mm). Deep aquifers are more reliable than shallow perched moisture."
             )
         else:
-            status = "Dry / Low-Rainfall Meteorological Regime"
+            status = "Moisture Deficit / Low Recharge Regime"
             outlook = (
-                f"Low rainfall outlook: {forecast_7d_rain} mm over 7 days, {forecast_14d_rain} mm over 14 days "
-                f"({wet_days_14d} wet days), and {recent_30d_rain} mm over the past ~30 days (~90d total {seasonal_3m_rain} mm). "
-                "Expect limited near-surface recharge; verify deep aquifer storage and dry-season yield."
+                f"Low rainfall regime: {forecast_7d_rain} mm (7d), {forecast_14d_rain} mm (14d) across {wet_days_14d} wet days; "
+                f"~30d rain {recent_30d_rain} mm vs ET0 {recent_30d_et0} mm (net balance {net_balance_30d:+.1f} mm; "
+                f"~90d total {seasonal_3m_rain} mm). Expect deeper water tables and dry-season drawdown."
             )
 
         return MeteorologicalRainfallAnalysis(
@@ -266,8 +420,11 @@ def fetch_meteorological_rainfall(lat: float, lon: float) -> MeteorologicalRainf
             wet_days_next_14d=wet_days_14d,
             max_daily_rain_mm=max_daily_rain,
             recent_30d_rain_mm=recent_30d_rain,
+            recent_30d_et0_mm=recent_30d_et0,
+            net_water_balance_30d_mm=net_balance_30d,
             seasonal_3m_rain_mm=seasonal_3m_rain,
             soil_moisture_0_10cm=soil_moisture,
+            daily_forecast_14d_mm=daily_14d_rounded,
             water_availability_status=status,
             meteorological_outlook=outlook,
             sources=sources,
@@ -277,9 +434,18 @@ def fetch_meteorological_rainfall(lat: float, lon: float) -> MeteorologicalRainf
     forecast_7d_rain = round(5.0 + 42.0 * wave, 1)
     forecast_14d_rain = round(forecast_7d_rain * 1.85, 1)
     recent_30d_rain = round(18.0 + 95.0 * abs(math.cos(lat * 1.7 - lon * 2.3)), 1)
+    recent_30d_et0 = round(105.0 + 35.0 * abs(math.sin(lat * 1.1)), 1)
+    net_balance_30d = round(recent_30d_rain - recent_30d_et0, 1)
     seasonal_3m_rain = round(recent_30d_rain * 2.8, 1)
-    wet_days_14d = max(1, min(11, int(round(forecast_14d_rain / 12.0))))
-    max_daily_rain = round(max(4.0, forecast_7d_rain * 0.42), 1)
+    offline_daily = [
+        round(
+            max(0.0, (forecast_14d_rain / 14.0) * (0.4 + 1.2 * abs(math.sin(lat + i * 0.7)))),
+            1,
+        )
+        for i in range(14)
+    ]
+    wet_days_14d = sum(1 for r in offline_daily if r >= 1.0)
+    max_daily_rain = round(max(offline_daily), 1)
 
     return MeteorologicalRainfallAnalysis(
         current_temp_c=round(25.5 - abs(lat) * 0.5, 1),
@@ -288,12 +454,15 @@ def fetch_meteorological_rainfall(lat: float, lon: float) -> MeteorologicalRainf
         wet_days_next_14d=wet_days_14d,
         max_daily_rain_mm=max_daily_rain,
         recent_30d_rain_mm=recent_30d_rain,
+        recent_30d_et0_mm=recent_30d_et0,
+        net_water_balance_30d_mm=net_balance_30d,
         seasonal_3m_rain_mm=seasonal_3m_rain,
         soil_moisture_0_10cm=round(0.16 + 0.22 * wave, 3),
+        daily_forecast_14d_mm=offline_daily,
         water_availability_status="Meteorological Fallback Estimate (Offline Mode)",
         meteorological_outlook=(
-            f"Offline meteorological approximation: ~{forecast_7d_rain} mm (7d) and ~{forecast_14d_rain} mm (14d) "
-            f"forecast, {recent_30d_rain} mm (~30d), and ~{seasonal_3m_rain} mm (~90d)."
+            f"Offline meteorological approximation: ~{forecast_7d_rain} mm (7d), ~{forecast_14d_rain} mm (14d), "
+            f"~30d rain {recent_30d_rain} mm vs ET0 {recent_30d_et0} mm (net {net_balance_30d:+.1f} mm), ~90d {seasonal_3m_rain} mm."
         ),
         sources=["Offline meteorological coordinate model"],
     )
@@ -414,7 +583,7 @@ def extract_postgis_features(lat: float, lon: float, radius_m: float) -> dict:
                         "high_fluoride_neighbor_pct": round(
                             float(bh_row[3] or 0.0), 1
                         ),
-                        "depth_estimation_method": f"Median depth of {int(bh_row[0])} boreholes within {int(radius_m)} m + slope/use offset",
+                        "depth_estimation_method": f"Median depth of {int(bh_row[0])} boreholes within {int(radius_m)} m + slope/balance/VES offset",
                         "approximation_method": f"PostGIS radius query ({int(radius_m)} m)",
                         "used_faults": used_faults,
                         "used_boreholes": True,
@@ -462,7 +631,7 @@ def extract_postgis_features(lat: float, lon: float, radius_m: float) -> dict:
                         "neighbor_success_rate": w_success,
                         "neighbor_median_depth_m": round(w_depth, 1),
                         "high_fluoride_neighbor_pct": round(w_fluoride, 1),
-                        "depth_estimation_method": "Inverse-distance weighted depth from 5 nearest PostGIS boreholes",
+                        "depth_estimation_method": "Inverse-distance weighted depth from 5 nearest PostGIS boreholes + slope/balance/VES offset",
                         "approximation_method": "Inverse-distance weighted (5 nearest PostGIS boreholes)",
                         "used_faults": used_faults,
                         "used_boreholes": True,
@@ -486,6 +655,7 @@ def predict_feasibility(
     pg_data: dict,
     meteo_ctx: MeteorologicalRainfallAnalysis,
     intended_use: str,
+    ves_summary: Optional[VesInversionSummary],
 ) -> dict:
     if _MODEL_ARTIFACT is not None:
         row_dict = {
@@ -505,7 +675,7 @@ def predict_feasibility(
         X_infer = pd.DataFrame([row_dict])[_MODEL_ARTIFACT["feature_columns"]]
         ml_prob = float(_MODEL_ARTIFACT["pipeline"].predict_proba(X_infer)[0][1]) * 100.0
         prob_pct = round(min(95.0, max(15.0, ml_prob)), 1)
-        engine = f"XGBoost ({os.path.basename(MODEL_PATH)}) + Meteorological Context"
+        engine = f"XGBoost ({os.path.basename(MODEL_PATH)}) + VES & Water Balance"
     else:
         base_prob = pg_data["neighbor_success_rate"] * 100.0
         if slope_deg > 12.0:
@@ -517,25 +687,43 @@ def predict_feasibility(
         if fault_dist is not None and fault_dist <= 1500.0:
             base_prob += 5.0
 
-        if meteo_ctx.recent_30d_rain_mm >= 80.0:
-            base_prob += 2.5
-        elif meteo_ctx.recent_30d_rain_mm < 20.0:
-            base_prob -= 3.0
+        if meteo_ctx.net_water_balance_30d_mm >= 10.0:
+            base_prob += 3.0
+        elif meteo_ctx.net_water_balance_30d_mm < -80.0:
+            base_prob -= 4.0
 
-        prob_pct = round(min(94.0, max(18.0, base_prob)), 1)
-        engine = "Spatial & meteorological depth/probability estimator"
+        if ves_summary and ves_summary.target_aquifer_depth_m is not None:
+            base_prob += 4.0
+
+        prob_pct = round(min(95.0, max(18.0, base_prob)), 1)
+        engine = "Spatial, VES inversion & water-balance estimator"
 
     base_depth = float(pg_data["neighbor_median_depth_m"])
+    if ves_summary and ves_summary.target_aquifer_depth_m is not None:
+        _, aq_bot = ves_summary.target_aquifer_depth_m
+        base_depth = 0.65 * base_depth + 0.35 * max(60.0, aq_bot + 15.0)
+
     slope_adj = max(-10.0, min(25.0, (slope_deg - 4.0) * 1.4))
-    dry_adj = 15.0 if meteo_ctx.recent_30d_rain_mm < 25.0 else 0.0
+    deficit_adj = 15.0 if meteo_ctx.net_water_balance_30d_mm < -60.0 else 0.0
     use_adj = 25.0 if intended_use in ("irrigation", "commercial") else 10.0
 
-    center_depth = base_depth + slope_adj + dry_adj
-    depth_min = max(45, int(round(center_depth - 20)))
+    center_depth = base_depth + slope_adj + deficit_adj
+    depth_min = max(45, int(round(center_depth - 18)))
     depth_max = max(depth_min + 15, int(round(center_depth + 15 + use_adj)))
 
-    swl_ratio = 0.48 if meteo_ctx.recent_30d_rain_mm < 25.0 else 0.38
+    swl_ratio = 0.48 if meteo_ctx.net_water_balance_30d_mm < -60.0 else 0.37
     est_swl = round(max(12.0, ((depth_min + depth_max) / 2.0) * swl_ratio), 1)
+
+    yield_base = 1.2 + (prob_pct / 100.0) * 6.5
+    if pg_data["nearest_fault_m"] is not None and pg_data["nearest_fault_m"] <= 1500.0:
+        yield_base *= 1.2
+    if meteo_ctx.net_water_balance_30d_mm < -80.0:
+        yield_base *= 0.8
+    yield_low = round(max(0.5, yield_base * 0.75), 1)
+    yield_high = round(max(yield_low + 0.5, yield_base * 1.3), 1)
+
+    screen_start = int(max(est_swl + 12.0, depth_min * 0.55))
+    screen_end = int(max(screen_start + 12, depth_max - 8))
 
     rate_min = 7500 if intended_use == "domestic" else 8200
     rate_max = 9500 if intended_use == "domestic" else 10500
@@ -546,31 +734,49 @@ def predict_feasibility(
     if pg_data["high_fluoride_neighbor_pct"] >= 30.0:
         alerts.append(
             f"Elevated Fluoride Risk ({pg_data['high_fluoride_neighbor_pct']}% weighted local logs): "
-            "Budget for laboratory fluoride testing and treatment if used for drinking."
+            "Budget for laboratory fluoride analysis and defluoridation/blending before drinking use."
         )
     else:
         alerts.append(
-            "Verify potability (fluoride, salinity/EC, and microbial safety) via lab testing before domestic use."
+            "Verify potability (fluoride, electrical conductivity/salinity, and coliforms) via accredited lab testing."
         )
 
-    if meteo_ctx.forecast_14d_rain_mm < 20.0 and meteo_ctx.recent_30d_rain_mm < 30.0:
+    if meteo_ctx.net_water_balance_30d_mm < -60.0:
         alerts.append(
-            f"Dry rainfall window ({meteo_ctx.recent_30d_rain_mm} mm past ~30d; {meteo_ctx.forecast_14d_rain_mm} mm 14d forecast): "
-            "Account for potential static water-level drawdown and storage buffer."
+            f"30-day moisture deficit ({meteo_ctx.net_water_balance_30d_mm:+.1f} mm rain minus ET0): "
+            "Expect deeper static water levels and design pump intake below dry-season drawdown."
+        )
+
+    if ves_summary and ves_summary.rms_error_pct > 18.0:
+        alerts.append(
+            f"VES inversion RMS fit error is {ves_summary.rms_error_pct}%: "
+            "Verify electrode spacing and contact resistance before locking borehole depth."
         )
 
     if intended_use == "irrigation":
         alerts.append(
-            "Irrigation demand requires confirming sustained aquifer yield during dry months."
+            "Irrigation demand requires a step-drawdown and constant-rate pumping test to verify sustained yield."
         )
 
     return {
         "hit_probability_pct": prob_pct,
         "estimated_depth_range_m": (depth_min, depth_max),
         "estimated_static_water_level_m": est_swl,
+        "estimated_yield_m3_hr_range": (yield_low, yield_high),
+        "recommended_screen_interval_m": (screen_start, screen_end),
         "estimated_drilling_cost_kes": (cost_min, cost_max),
         "water_quality_alerts": alerts,
         "prediction_engine": engine,
+    }
+
+
+@app.get("/health")
+def health_check():
+    return {
+        "status": "ok",
+        "scipy_inversion_enabled": least_squares is not None,
+        "ml_model_loaded": _MODEL_ARTIFACT is not None,
+        "dem_available": bool(DEM_PATH and os.path.exists(DEM_PATH)),
     }
 
 
@@ -581,11 +787,26 @@ async def analyze_site(
     intended_use: str = Form("domestic"),
     ves_csv: Optional[UploadFile] = File(None),
 ):
+    if not (-90.0 <= latitude <= 90.0 and -180.0 <= longitude <= 180.0):
+        raise HTTPException(
+            status_code=400,
+            detail="Latitude must be between -90 and 90, and longitude between -180 and 180.",
+        )
+
+    ves_summary: Optional[VesInversionSummary] = None
+    ves_layers: Optional[List[LayerResult]] = None
+    if ves_csv is not None:
+        raw_bytes = await ves_csv.read()
+        if raw_bytes.strip():
+            df = pd.read_csv(io.BytesIO(raw_bytes))
+            ves_summary = invert_ves_sounding(df)
+            ves_layers = ves_summary.layers
+
     slope_deg, used_dem = extract_slope_deg(latitude, longitude, DEM_PATH)
     pg_data = extract_postgis_features(latitude, longitude, SEARCH_RADIUS_M)
     meteo_ctx = fetch_meteorological_rainfall(latitude, longitude)
     prediction = predict_feasibility(
-        latitude, longitude, slope_deg, pg_data, meteo_ctx, intended_use
+        latitude, longitude, slope_deg, pg_data, meteo_ctx, intended_use, ves_summary
     )
 
     sources = list(meteo_ctx.sources)
@@ -600,6 +821,8 @@ async def analyze_site(
         sources.append("PostGIS boreholes")
     if not pg_data["used_faults"] and not pg_data["used_boreholes"]:
         sources.append("Spatial depth/probability model")
+    if ves_summary is not None:
+        sources.append("1D VES Resistivity Inversion")
 
     spatial_ctx = SpatialContext(
         slope_deg=slope_deg,
@@ -608,6 +831,8 @@ async def analyze_site(
         neighbor_success_rate_pct=round(pg_data["neighbor_success_rate"] * 100.0, 1),
         neighbor_median_depth_m=round(pg_data["neighbor_median_depth_m"], 1),
         estimated_static_water_level_m=prediction["estimated_static_water_level_m"],
+        estimated_yield_m3_hr_range=prediction["estimated_yield_m3_hr_range"],
+        recommended_screen_interval_m=prediction["recommended_screen_interval_m"],
         high_fluoride_neighbor_pct=pg_data["high_fluoride_neighbor_pct"],
         depth_estimation_method=pg_data["depth_estimation_method"],
         approximation_method=pg_data["approximation_method"],
@@ -615,25 +840,20 @@ async def analyze_site(
         data_sources_used=sources,
     )
 
-    ves_layers = None
-    if ves_csv is not None:
-        raw_bytes = await ves_csv.read()
-        df = pd.read_csv(io.BytesIO(raw_bytes))
-        ves_layers = analyze_ves_csv(df)
-
     next_step = (
-        "Compare predicted drilling depth and static water level against the inverted VES layers and rainfall outlook before finalizing WRA documentation."
-        if ves_layers
-        else "Use the predicted drilling depth, static water level, and rainfall forecast to plan your physical VES survey and WRA permit application."
+        "Cross-check the inverted target aquifer depth and screen interval against borehole lithology logs before submitting WRA permit documents."
+        if ves_summary
+        else "Upload a VES sounding CSV (ab2, rho_a) or run a field sounding to constrain layer thicknesses and aquifer resistivity."
     )
 
     return SiteAnalysisResponse(
         core_purpose=(
             "Pre-drilling groundwater feasibility, drilling water depth & static level estimation, "
-            "budget range, water-quality risk, meteorological rainfall outlook, and VES layer analysis."
+            "30-day rain-vs-ET0 balance, 14-day rainfall forecast, budget range, and 1D VES layer inversion."
         ),
         latitude=latitude,
         longitude=longitude,
+        intended_use=intended_use,
         hit_probability_pct=prediction["hit_probability_pct"],
         estimated_depth_range_m=prediction["estimated_depth_range_m"],
         estimated_static_water_level_m=prediction["estimated_static_water_level_m"],
@@ -642,5 +862,6 @@ async def analyze_site(
         meteorology_rainfall=meteo_ctx,
         spatial_context=spatial_ctx,
         ves_layers=ves_layers,
+        ves_inversion=ves_summary,
         recommended_next_step=next_step,
     )

@@ -62,19 +62,114 @@ function parseVesCsvText(csvText) {
     const cols = lines[i].split(",").map((c) => c.trim());
     const ab2 = parseFloat(cols[ab2Idx]);
     const rho = parseFloat(cols[rhoIdx]);
-    if (!Number.isNaN(ab2) && !Number.isNaN(rho) && ab2 > 0) {
+    if (!Number.isNaN(ab2) && !Number.isNaN(rho) && ab2 > 0 && rho > 0) {
       parsed.push({ ab2, rho_a: rho });
     }
   }
   return parsed.sort((a, b) => a.ab2 - b.ab2);
 }
 
-function VesCurveChart({ points }) {
-  if (!points || points.length < 2) return null;
+function Rainfall14DayChart({ dailyRain }) {
+  const values =
+    Array.isArray(dailyRain) && dailyRain.length > 0
+      ? dailyRain.slice(0, 14).map((v) => Number(v) || 0)
+      : [];
 
-  const width = 350;
-  const height = 180;
-  const pad = { top: 14, right: 14, bottom: 32, left: 44 };
+  if (!values.length) return null;
+
+  const width = 320;
+  const height = 165;
+  const pad = { top: 12, right: 10, bottom: 26, left: 32 };
+  const plotW = width - pad.left - pad.right;
+  const plotH = height - pad.top - pad.bottom;
+
+  const maxVal = Math.max(10, ...values);
+  const slotW = plotW / values.length;
+  const barW = Math.max(4, slotW * 0.62);
+
+  return (
+    <div style={styles.chartBox}>
+      <div style={styles.chartHeader}>
+        <strong>14-Day Daily Rain (mm)</strong>
+        <span>Max {Math.max(...values).toFixed(1)} mm</span>
+      </div>
+      <svg viewBox={`0 0 ${width} ${height}`} style={{ width: "100%", height: "auto" }}>
+        {[0, 0.5, 1].map((t, idx) => {
+          const yVal = maxVal * t;
+          const yPos = pad.top + plotH - t * plotH;
+          return (
+            <g key={idx}>
+              <line
+                x1={pad.left}
+                y1={yPos}
+                x2={width - pad.right}
+                y2={yPos}
+                stroke="#e2e8f0"
+                strokeDasharray="3 3"
+              />
+              <text x={pad.left - 4} y={yPos + 3} textAnchor="end" fontSize="8.5" fill="#64748b">
+                {Math.round(yVal)}
+              </text>
+            </g>
+          );
+        })}
+
+        <line x1={pad.left} y1={pad.top} x2={pad.left} y2={height - pad.bottom} stroke="#94a3b8" />
+        <line
+          x1={pad.left}
+          y1={height - pad.bottom}
+          x2={width - pad.right}
+          y2={height - pad.bottom}
+          stroke="#94a3b8"
+        />
+
+        {values.map((mm, i) => {
+          const barH = (mm / maxVal) * plotH;
+          const x = pad.left + i * slotW + (slotW - barW) / 2;
+          const y = pad.top + plotH - barH;
+          return (
+            <g key={i}>
+              <rect
+                x={x}
+                y={y}
+                width={barW}
+                height={Math.max(1, barH)}
+                rx="1.5"
+                fill={mm >= 5 ? "#0284c7" : "#38bdf8"}
+              />
+              {(i === 0 || i === 6 || i === 13) && (
+                <text
+                  x={x + barW / 2}
+                  y={height - 10}
+                  textAnchor="middle"
+                  fontSize="8.5"
+                  fill="#64748b"
+                >
+                  D{i + 1}
+                </text>
+              )}
+              <title>{`Day ${i + 1}: ${mm} mm`}</title>
+            </g>
+          );
+        })}
+      </svg>
+    </div>
+  );
+}
+
+function VesCurveChart({ points }) {
+  if (!points || points.length < 2) {
+    return (
+      <div style={styles.chartPlaceholder}>
+        <strong>VES Sounding Curve</strong>
+        <span>Upload a CSV with ab2 &amp; rho_a to plot</span>
+      </div>
+    );
+  }
+
+  const width = 320;
+  const height = 165;
+  const pad = { top: 12, right: 12, bottom: 26, left: 38 };
   const plotW = width - pad.left - pad.right;
   const plotH = height - pad.top - pad.bottom;
 
@@ -96,8 +191,8 @@ function VesCurveChart({ points }) {
   return (
     <div style={styles.chartBox}>
       <div style={styles.chartHeader}>
-        <strong>VES Sounding Curve (AB/2 vs ρₐ)</strong>
-        <span>{points.length} stations</span>
+        <strong>VES Curve (AB/2 vs ρₐ)</strong>
+        <span>{points.length} pts</span>
       </div>
       <svg viewBox={`0 0 ${width} ${height}`} style={{ width: "100%", height: "auto" }}>
         {[0, 0.5, 1].map((t, idx) => {
@@ -113,7 +208,7 @@ function VesCurveChart({ points }) {
                 stroke="#e2e8f0"
                 strokeDasharray="3 3"
               />
-              <text x={pad.left - 6} y={yPos + 3} textAnchor="end" fontSize="9" fill="#64748b">
+              <text x={pad.left - 4} y={yPos + 3} textAnchor="end" fontSize="8.5" fill="#64748b">
                 {Math.round(yVal)}
               </text>
             </g>
@@ -129,25 +224,15 @@ function VesCurveChart({ points }) {
         />
         <polyline fill="none" stroke="#0284c7" strokeWidth="2" points={polylinePoints} />
         {points.map((p, i) => (
-          <circle key={i} cx={toX(p.ab2)} cy={toY(p.rho_a)} r="3.5" fill="#0369a1">
+          <circle key={i} cx={toX(p.ab2)} cy={toY(p.rho_a)} r="3" fill="#0369a1">
             <title>{`AB/2: ${p.ab2} m | ρₐ: ${p.rho_a} Ω·m`}</title>
           </circle>
         ))}
-        <text x={pad.left} y={height - 16} textAnchor="start" fontSize="9" fill="#64748b">
+        <text x={pad.left} y={height - 10} textAnchor="start" fontSize="8.5" fill="#64748b">
           {minX}m
         </text>
-        <text x={width - pad.right} y={height - 16} textAnchor="end" fontSize="9" fill="#64748b">
+        <text x={width - pad.right} y={height - 10} textAnchor="end" fontSize="8.5" fill="#64748b">
           {maxX}m
-        </text>
-        <text
-          x={pad.left + plotW / 2}
-          y={height - 4}
-          textAnchor="middle"
-          fontSize="10"
-          fontWeight="600"
-          fill="#334155"
-        >
-          Electrode Spacing AB/2 (m)
         </text>
       </svg>
     </div>
@@ -191,8 +276,7 @@ export default function App() {
   const [report, setReport] = useState(null);
   const [error, setError] = useState("");
 
-  const API_URL =
-    import.meta.env.VITE_API_URL || "http://localhost:8000/analyze-site";
+  const API_URL = "http://localhost:8000/analyze-site";
 
   const handleVesFileChange = async (e) => {
     const file = e.target.files[0] || null;
@@ -256,11 +340,13 @@ export default function App() {
       const data = await res.json();
       setReport(data);
     } catch {
-      setError("Could not reach the analysis API. Check the backend connection.");
+      setError("Could not reach backend at http://localhost:8000. Check uvicorn.");
     } finally {
       setLoading(false);
     }
   };
+
+  const showDualCharts = Boolean(report?.meteorology_rainfall) || vesCurvePoints.length >= 2;
 
   return (
     <div
@@ -271,7 +357,6 @@ export default function App() {
         minHeight: "100vh",
       }}
     >
-      {/* MAP PANEL: Satellite default, always visible on mobile */}
       <main
         style={{
           ...styles.mapPanel,
@@ -329,11 +414,10 @@ export default function App() {
         </div>
       </main>
 
-      {/* CONTROLS & MULTI-SOURCE REPORT */}
       <aside
         style={{
           ...styles.sidebar,
-          width: isMobile ? "100%" : "430px",
+          width: isMobile ? "100%" : "460px",
           maxWidth: "100%",
           overflowY: isMobile ? "visible" : "auto",
           order: isMobile ? 2 : 1,
@@ -345,11 +429,10 @@ export default function App() {
             <h1 style={styles.title}>HydroAI Borehole Siting</h1>
           </div>
           <p style={styles.subtitle}>
-            Search a place name or click the satellite map to estimate drilling depth, rainfall & groundwater feasibility.
+            Search a place name or click the satellite map to estimate drilling depth, yield, rainfall &amp; groundwater feasibility.
           </p>
         </header>
 
-        {/* AREA / PLACE NAME SEARCH */}
         <form onSubmit={handlePlaceSearch} style={styles.card}>
           <div style={styles.sectionTitle}>
             <Search size={15} /> Search Place / Area Name
@@ -369,10 +452,9 @@ export default function App() {
           {placeLabel && <div style={styles.placeCaption}>{placeLabel}</div>}
         </form>
 
-        {/* COORDINATES & ANALYSIS FORM */}
         <form onSubmit={handleAnalyze} style={styles.card}>
           <div style={styles.sectionTitle}>
-            <MapPin size={15} /> Site & Survey Inputs
+            <MapPin size={15} /> Site &amp; Survey Inputs
           </div>
 
           <div style={styles.coordGrid}>
@@ -433,7 +515,7 @@ export default function App() {
             </label>
           </div>
 
-          <VesCurveChart points={vesCurvePoints} />
+          {vesCurvePoints.length >= 2 && <VesCurveChart points={vesCurvePoints} />}
 
           <button type="submit" disabled={loading} style={styles.primaryBtn}>
             {loading ? "Analyzing Subsurface & Rainfall..." : "Run Full Site Analysis"}
@@ -451,7 +533,7 @@ export default function App() {
           <div style={styles.reportCard}>
             <div style={styles.purposeNote}>{report.core_purpose}</div>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <h2 style={styles.reportTitle}>Borehole Depth, Rainfall & Feasibility</h2>
+              <h2 style={styles.reportTitle}>Borehole Depth, Rainfall &amp; Feasibility</h2>
               <span style={{ fontSize: "11px", color: "#64748b" }}>
                 {report.latitude}, {report.longitude}
               </span>
@@ -467,24 +549,40 @@ export default function App() {
                 <strong style={styles.metricValue}>
                   {report.estimated_depth_range_m[0]}–{report.estimated_depth_range_m[1]} m
                 </strong>
-                <span style={{ fontSize: "10px", color: "#475569", display: "block" }}>
-                  Est. static level: ~{report.estimated_static_water_level_m} m
+                <span style={{ fontSize: "10px", color: "#475569", display: "block", marginTop: "2px" }}>
+                  SWL: ~{report.estimated_static_water_level_m} m • Yield:{" "}
+                  {report.spatial_context?.estimated_yield_m3_hr_range?.[0]}–
+                  {report.spatial_context?.estimated_yield_m3_hr_range?.[1]} m³/h
                 </span>
               </div>
             </div>
 
             <div style={styles.costBox}>
-              <span style={styles.metricLabel}>Est. Drilling & Equipping Range</span>
+              <span style={styles.metricLabel}>Est. Drilling &amp; Equipping Range</span>
               <strong style={styles.costValue}>
                 KSh {report.estimated_drilling_cost_kes[0].toLocaleString()} –{" "}
                 {report.estimated_drilling_cost_kes[1].toLocaleString()}
               </strong>
             </div>
 
+            {showDualCharts && (
+              <div
+                style={{
+                  ...styles.dualChartsRow,
+                  gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr",
+                }}
+              >
+                <Rainfall14DayChart
+                  dailyRain={report?.meteorology_rainfall?.daily_forecast_14d_mm}
+                />
+                <VesCurveChart points={vesCurvePoints} />
+              </div>
+            )}
+
             {report.meteorology_rainfall && (
               <div style={styles.weatherBox}>
                 <div style={styles.sectionTitle}>
-                  <CloudRain size={15} color="#0369a1" /> Meteorological Rainfall & Water Availability
+                  <CloudRain size={15} color="#0369a1" /> Meteorological Rainfall &amp; Water Availability
                 </div>
                 <div style={{ fontSize: "12px", fontWeight: 600, color: "#0c4a6e" }}>
                   {report.meteorology_rainfall.water_availability_status}
@@ -512,6 +610,11 @@ export default function App() {
                     </strong>
                   </div>
                 </div>
+                <div style={{ marginTop: "6px", fontSize: "11px", color: "#0f172a" }}>
+                  30d Rain vs ET0: <strong>{report.meteorology_rainfall.recent_30d_rain_mm} mm</strong> vs{" "}
+                  <strong>{report.meteorology_rainfall.recent_30d_et0_mm} mm</strong> (Net:{" "}
+                  <strong>{report.meteorology_rainfall.net_water_balance_30d_mm} mm</strong>)
+                </div>
                 <p style={{ margin: "6px 0 0", fontSize: "11px", color: "#334155", lineHeight: 1.4 }}>
                   {report.meteorology_rainfall.meteorological_outlook}
                 </p>
@@ -521,10 +624,17 @@ export default function App() {
             {report.spatial_context && (
               <div style={styles.spatialBox}>
                 <div style={{ fontWeight: 700, fontSize: "12px", marginBottom: "4px" }}>
-                  Subsurface & Depth Basis
+                  Subsurface &amp; Depth Basis
                 </div>
                 <div style={{ fontSize: "11px", color: "#334155", lineHeight: 1.5 }}>
                   <div>Depth Basis: {report.spatial_context.depth_estimation_method}</div>
+                  <div>
+                    Recommended Screen / Intake:{" "}
+                    <strong>
+                      {report.spatial_context.recommended_screen_interval_m?.[0]}–
+                      {report.spatial_context.recommended_screen_interval_m?.[1]} m
+                    </strong>
+                  </div>
                   <div>Slope: <strong>{report.spatial_context.slope_deg}°</strong></div>
                   <div>
                     Nearest Fault:{" "}
@@ -551,6 +661,15 @@ export default function App() {
               </div>
             ))}
 
+            {report.ves_inversion && (
+              <div style={{ fontSize: "11px", color: "#0f172a", backgroundColor: "#f8fafc", padding: "6px 8px", borderRadius: "6px", border: "1px solid #e2e8f0" }}>
+                <strong>1D VES Inversion:</strong> {report.ves_inversion.stations_count} stations ({report.ves_inversion.ab2_min_m}–{report.ves_inversion.ab2_max_m} m AB/2) • RMS Error: <strong>{report.ves_inversion.rms_error_pct}%</strong>
+                {report.ves_inversion.target_aquifer_depth_m && (
+                  <> • Target Aquifer: <strong>{report.ves_inversion.target_aquifer_depth_m[0]}–{report.ves_inversion.target_aquifer_depth_m[1]} m</strong></>
+                )}
+              </div>
+            )}
+
             {report.ves_layers && (
               <div>
                 <div style={styles.sectionTitle}>
@@ -560,7 +679,7 @@ export default function App() {
                   <thead>
                     <tr>
                       <th style={styles.th}>#</th>
-                      <th style={styles.th}>Thick (m)</th>
+                      <th style={styles.th}>Depth (m)</th>
                       <th style={styles.th}>ρ (Ω·m)</th>
                       <th style={styles.th}>Zone</th>
                     </tr>
@@ -569,7 +688,7 @@ export default function App() {
                     {report.ves_layers.map((l) => (
                       <tr key={l.layer}>
                         <td style={styles.td}>{l.layer}</td>
-                        <td style={styles.td}>{l.thickness_m}</td>
+                        <td style={styles.td}>{l.depth_from_m}–{l.depth_to_m}</td>
                         <td style={styles.td}>{l.resistivity_ohm_m}</td>
                         <td style={styles.td}>{l.hydro_interpretation}</td>
                       </tr>
@@ -660,19 +779,41 @@ const styles = {
     backgroundColor: "#f1f5f9",
     cursor: "pointer",
   },
+  dualChartsRow: {
+    display: "grid",
+    gap: "8px",
+    alignItems: "stretch",
+  },
   chartBox: {
-    marginTop: "10px",
     padding: "8px",
     border: "1px solid #e2e8f0",
     borderRadius: "6px",
     backgroundColor: "#f8fafc",
+    display: "flex",
+    flexDirection: "column",
+    justifyContent: "space-between",
+  },
+  chartPlaceholder: {
+    padding: "10px",
+    border: "1px dashed #cbd5e1",
+    borderRadius: "6px",
+    backgroundColor: "#f8fafc",
+    display: "flex",
+    flexDirection: "column",
+    justifyContent: "center",
+    alignItems: "center",
+    textAlign: "center",
+    gap: "4px",
+    fontSize: "11px",
+    color: "#64748b",
   },
   chartHeader: {
     display: "flex",
     justifyContent: "space-between",
-    fontSize: "11px",
+    fontSize: "10.5px",
     color: "#334155",
     marginBottom: "4px",
+    gap: "4px",
   },
   primaryBtn: {
     marginTop: "12px",
