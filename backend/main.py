@@ -14,7 +14,10 @@ from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from auth_api import router as auth_router
-
+from water_body_api import router as water_body_router
+from soil_digging_api import router as soil_digging_router
+from earth_layer_api import router as earth_layer_router
+from quotes_api import router as quotes_router
 try:
     from scipy.optimize import least_squares
 except ImportError:
@@ -31,6 +34,15 @@ try:
 except ImportError:
     rasterio = None
     Window = None
+import os
+
+DB_DSN = os.getenv(
+    "HYDROAI_DB_DSN",
+    os.getenv(
+        "DATABASE_URL",
+        "dbname=hydroai user=postgres password=postgres host=localhost port=5432",
+    ),
+)
 
 app = FastAPI(
     title="HydroAI Realistic Hydrogeology, Water-Body & Drilling API",
@@ -54,6 +66,10 @@ app.add_middleware(
     allow_headers=["*"],
 )
 app.include_router(auth_router)
+app.include_router(quotes_router)
+app.include_router(water_body_router)
+app.include_router(soil_digging_router)
+app.include_router(earth_layer_router)
 
 DB_DSN = os.getenv(
     "HYDROAI_DB_DSN",
@@ -86,6 +102,18 @@ def load_model_artifact(path: str) -> Optional[dict]:
 
 
 _MODEL_ARTIFACT = load_model_artifact(MODEL_PATH)
+
+
+class Parcel1cm2Resolution(BaseModel):
+    resolution_label: str
+    parcel_id: str
+    lat_1cm2: float
+    lon_1cm2: float
+    cell_dimensions_cm: Tuple[float, float]
+    cell_area_cm2: float
+    estimated_water_reach_depth_m: float
+    estimated_water_reach_range_m: Tuple[float, float]
+    water_reach_basis: str
 
 
 class LayerResult(BaseModel):
@@ -176,6 +204,7 @@ class SiteAnalysisResponse(BaseModel):
     latitude: float
     longitude: float
     intended_use: str
+    parcel_1cm2: Parcel1cm2Resolution
     hit_probability_pct: float
     estimated_depth_range_m: Tuple[int, int]
     estimated_static_water_level_m: float
@@ -189,6 +218,64 @@ class SiteAnalysisResponse(BaseModel):
     ves_layers: Optional[List[LayerResult]] = None
     ves_inversion: Optional[VesInversionSummary] = None
     recommended_next_step: str
+
+
+def build_parcel_1cm2_resolution(
+    lat: float,
+    lon: float,
+    est_swl_m: float,
+    depth_range_m: Tuple[int, int],
+    wb_ctx: "WaterBodyAssessment",
+    used_dem: bool,
+    used_boreholes: bool,
+    has_ves: bool,
+) -> Parcel1cm2Resolution:
+    """1e-7 deg is ~1.11 cm at the equator; 1e-8 deg is ~1.11 mm. Quantize to 1e-7 deg (~1 cm step)."""
+    step_deg = 1e-7
+    lat_1cm2 = round(round(lat / step_deg) * step_deg, 7)
+    lon_1cm2 = round(round(lon / step_deg) * step_deg, 7)
+    d_lat_cm = round(step_deg * 111320.0 * 100.0, 2)
+    d_lon_cm = round(
+        step_deg * 111320.0 * max(0.1, abs(math.cos(math.radians(lat_1cm2)))) * 100.0,
+        2,
+    )
+    area_cm2 = round(d_lat_cm * d_lon_cm, 2)
+
+    if wb_ctx.is_open_water:
+        reach_m = 0.0
+        reach_range = (0.0, 0.0)
+    else:
+        reach_m = round(float(est_swl_m), 2)
+        reach_range = (
+            round(max(0.5, reach_m * 0.85), 2),
+            round(max(reach_m + 0.5, min(float(depth_range_m[1]), reach_m * 1.2 + 2.0)), 2),
+        )
+
+    measured_inputs = []
+    if used_dem:
+        measured_inputs.append("DEM slope")
+    if used_boreholes:
+        measured_inputs.append("PostGIS borehole logs")
+    if has_ves:
+        measured_inputs.append("1D VES inversion")
+
+    basis = (
+        f"1 cm² parcel cell ({lat_1cm2:.7f}, {lon_1cm2:.7f}) water-reach estimate derived from "
+        + (", ".join(measured_inputs) if measured_inputs else "regional/spatial & meteorological estimates")
+        + " (true 1 cm² direct water-table sensor/core data is not provided)."
+    )
+
+    return Parcel1cm2Resolution(
+        resolution_label="1 cm² Parcel Resolution",
+        parcel_id=f"P1CM2_{lat_1cm2:.7f}_{lon_1cm2:.7f}",
+        lat_1cm2=lat_1cm2,
+        lon_1cm2=lon_1cm2,
+        cell_dimensions_cm=(d_lat_cm, d_lon_cm),
+        cell_area_cm2=area_cm2,
+        estimated_water_reach_depth_m=reach_m,
+        estimated_water_reach_range_m=reach_range,
+        water_reach_basis=basis,
+    )
 
 
 def _http_get_json(url: str, timeout: int = 5) -> Optional[dict]:
@@ -1360,6 +1447,16 @@ async def analyze_site(
     prediction = predict_feasibility(
         latitude, longitude, slope_deg, pg_data, meteo_ctx, intended_use, ves_summary, wb_ctx
     )
+    parcel_1cm2 = build_parcel_1cm2_resolution(
+        lat=latitude,
+        lon=longitude,
+        est_swl_m=prediction["estimated_static_water_level_m"],
+        depth_range_m=prediction["estimated_depth_range_m"],
+        wb_ctx=wb_ctx,
+        used_dem=used_dem,
+        used_boreholes=pg_data["used_boreholes"],
+        has_ves=ves_summary is not None,
+    )
 
     sources = list(wb_ctx.sources) + list(meteo_ctx.sources)
     if used_dem:
@@ -1415,6 +1512,7 @@ async def analyze_site(
         latitude=latitude,
         longitude=longitude,
         intended_use=intended_use,
+        parcel_1cm2=parcel_1cm2,
         hit_probability_pct=prediction["hit_probability_pct"],
         estimated_depth_range_m=prediction["estimated_depth_range_m"],
         estimated_static_water_level_m=prediction["estimated_static_water_level_m"],

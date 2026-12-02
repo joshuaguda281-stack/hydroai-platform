@@ -760,6 +760,36 @@ export default function App() {
               </div>
             )}
 
+            {report.parcel_1cm2 && (
+              <div style={styles.parcel1cm2Box}>
+                <div style={styles.sectionTitle}>
+                  <MapPin size={15} color="#0369a1" />
+                  <span>{report.parcel_1cm2.resolution_label}</span>
+                </div>
+                <div style={{ fontSize: "11px", color: "#0f172a", lineHeight: 1.45 }}>
+                  <div>
+                    <strong>Parcel:</strong> {report.parcel_1cm2.parcel_id} (
+                    {report.parcel_1cm2.lat_1cm2}, {report.parcel_1cm2.lon_1cm2})
+                  </div>
+                  <div>
+                    <strong>Cell Size:</strong>{" "}
+                    {report.parcel_1cm2.cell_dimensions_cm?.[0]} cm ×{" "}
+                    {report.parcel_1cm2.cell_dimensions_cm?.[1]} cm (
+                    {report.parcel_1cm2.cell_area_cm2} cm²)
+                  </div>
+                  <div>
+                    <strong>Est. Water Reach Depth:</strong>{" "}
+                    {report.parcel_1cm2.estimated_water_reach_depth_m} m (range:{" "}
+                    {report.parcel_1cm2.estimated_water_reach_range_m?.[0]}–
+                    {report.parcel_1cm2.estimated_water_reach_range_m?.[1]} m)
+                  </div>
+                  <div style={{ marginTop: "4px", color: "#334155" }}>
+                    <strong>Basis:</strong> {report.parcel_1cm2.water_reach_basis}
+                  </div>
+                </div>
+              </div>
+            )}
+
             {isOpenWater ? (
               <div style={styles.openWaterNotice}>
                 <strong>Submerged Water Body:</strong> This point is on water (
@@ -976,7 +1006,7 @@ export default function App() {
                 {report.ves_inversion.target_aquifer_depth_m && (
                   <>
                     {" "}
-                    • Target Aquifer:{" "}
+- Target Aquifer:{" "}
                     <strong>
                       {report.ves_inversion.target_aquifer_depth_m[0]}–
                       {report.ves_inversion.target_aquifer_depth_m[1]} m
@@ -1193,6 +1223,12 @@ const styles = {
   reportTitle: { margin: 0, fontSize: "15px" },
   waterBodyBox: {
     border: "1px solid #bae6fd",
+    padding: "8px",
+    borderRadius: "6px",
+  },
+  parcel1cm2Box: {
+    backgroundColor: "#f0f9ff",
+    border: "1px solid #7dd3fc",
     padding: "8px",
     borderRadius: "6px",
   },
