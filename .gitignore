@@ -9,6 +9,12 @@ __pycache__/
 node_modules/
 dist/
 dist-ssr/
-artifacts/
+# Generated binary demo outputs — not tracked
+artifacts/*.mp4
+artifacts/*.pdf
+artifacts/*.pptx
+artifacts/*.html
+# Screenshots and generator scripts ARE tracked (see below)
+
 .vercel/
 .DS_Store
