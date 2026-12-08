@@ -1,0 +1,68 @@
+services:
+  db:
+    image: postgis/postgis:16-3.5
+    environment:
+      POSTGRES_DB: hydroai
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-hydroai-local}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./backend/seed_postgis.sql:/docker-entrypoint-initdb.d/00-seed-postgis.sql:ro
+      - ./backend/migrations/001_auth.sql:/docker-entrypoint-initdb.d/10-auth.sql:ro
+      - ./backend/migrations/001_borehole_data_quality.sql:/docker-entrypoint-initdb.d/20-borehole-data-quality.sql:ro
+      - ./backend/migrations/002_borehole_evidence_registry.sql:/docker-entrypoint-initdb.d/30-borehole-evidence.sql:ro
+      - ./backend/migrations/003_quote_requests.sql:/docker-entrypoint-initdb.d/40-quote-requests.sql:ro
+      - ./backend/migrations/004_provider_profiles.sql:/docker-entrypoint-initdb.d/50-provider-profiles.sql:ro
+      - ./backend/migrations/005_admin.sql:/docker-entrypoint-initdb.d/60-admin.sql:ro
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}" &&
+          psql -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}" -tAc
+          "SELECT to_regclass('public.hydroai_users') IS NOT NULL AND
+          to_regclass('public.boreholes') IS NOT NULL" | grep -qx t
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 5s
+    restart: unless-stopped
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    environment:
+      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-hydroai-local}@db:5432/hydroai
+      HYDROAI_DEM_PATH: /app/data/dem.tif
+      HYDROAI_MODEL_PATH: /app/backend/models/groundwater_xgb.joblib
+      HYDROAI_AUTH_COOKIE_SECURE: "false"
+      HYDROAI_CORS_ORIGINS: http://localhost:${APP_PORT:-8080},http://127.0.0.1:${APP_PORT:-8080}
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    ports:
+      - "${APP_PORT:-8080}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  postgres_data:

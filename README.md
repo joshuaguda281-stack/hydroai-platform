@@ -36,6 +36,29 @@ connection, but those missing inputs reduce the analysis to fallback estimates.
 
 ## Quick start
 
+### Run the complete app with Docker
+
+Requires Docker Engine and Docker Compose:
+
+```bash
+docker compose up --build
+```
+
+Open <http://localhost:8080> for the app and
+<http://localhost:8080/docs> for the API documentation. The Compose stack
+includes the frontend, FastAPI backend, and PostGIS database. On its first
+startup, PostGIS loads the sample data and applies the schema migrations.
+Database files persist in a named Docker volume; `docker compose down` stops
+the app without deleting them. The sample seed script truncates its tables, so
+the initialization scripts are intentionally run only when the database
+volume is first created.
+
+The local database password defaults to `hydroai-local`. Set
+`POSTGRES_PASSWORD` in a root `.env` file before the first startup to change
+it, and use a URL-safe value. To change the frontend port, set `APP_PORT`.
+These defaults are for local development; configure strong credentials and
+HTTPS before exposing the stack publicly.
+
 ### 1. Start the API
 
 ```bash
