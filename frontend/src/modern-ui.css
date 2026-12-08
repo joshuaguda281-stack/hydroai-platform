@@ -1,0 +1,413 @@
+/* Modern HydroAI App & Website Enhancements */
+
+.hydro-announcement-bar {
+  background: linear-gradient(90deg, #0b2033 0%, #0e7490 50%, #0b2033 100%);
+  color: #e0f2fe;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 6px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border-bottom: 1px solid rgba(56, 189, 248, 0.25);
+}
+
+.hydro-hero-banner {
+  position: relative;
+  border-radius: 16px;
+  overflow: hidden;
+  background: #071626;
+  color: #f8fafc;
+  margin-bottom: 16px;
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  box-shadow: 0 12px 28px rgba(11, 32, 51, 0.18);
+}
+
+.hydro-hero-banner img {
+  width: 100%;
+  height: 150px;
+  object-fit: cover;
+  display: block;
+  opacity: 0.72;
+}
+
+.hydro-hero-banner__overlay {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgba(6, 19, 32, 0.92) 0%, rgba(6, 19, 32, 0.55) 65%, rgba(6, 19, 32, 0.25) 100%);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.hydro-hero-banner__tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: #67e8f9;
+  margin-bottom: 4px;
+}
+
+.hydro-hero-banner__overlay h3 {
+  margin: 0 0 4px;
+  font-size: 16px;
+  font-weight: 800;
+  color: #ffffff;
+}
+
+.hydro-hero-banner__overlay p {
+  margin: 0;
+  font-size: 12px;
+  color: #cbd5e1;
+  max-width: 340px;
+}
+
+/* Modern Showcase Website View */
+.hydro-showcase {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 18px 8px 40px;
+}
+
+.hydro-showcase-hero {
+  display: grid;
+  grid-template-columns: 1.1fr 1fr;
+  gap: 24px;
+  align-items: center;
+  background: linear-gradient(135deg, #071626 0%, #0e314d 100%);
+  color: #f8fafc;
+  border-radius: 22px;
+  padding: 28px;
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  box-shadow: 0 20px 42px rgba(7, 22, 38, 0.22);
+  margin-bottom: 24px;
+}
+
+@media (max-width: 860px) {
+  .hydro-showcase-hero {
+    grid-template-columns: 1fr;
+    padding: 20px;
+  }
+}
+
+.hydro-showcase-hero h2 {
+  font-size: clamp(24px, 3vw, 36px);
+  line-height: 1.15;
+  margin: 8px 0 12px;
+  color: #ffffff;
+}
+
+.hydro-showcase-hero p {
+  font-size: 14.5px;
+  line-height: 1.6;
+  color: #cbd5e1;
+  margin-bottom: 18px;
+}
+
+.hydro-showcase-hero img {
+  width: 100%;
+  border-radius: 16px;
+  border: 1px solid rgba(103, 232, 249, 0.35);
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.35);
+}
+
+.hydro-showcase-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.hydro-cta-primary {
+  background: linear-gradient(135deg, #06b6d4 0%, #0284c7 100%);
+  color: #ffffff;
+  border: none;
+  padding: 11px 18px;
+  border-radius: 10px;
+  font-weight: 700;
+  font-size: 13.5px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.hydro-cta-secondary {
+  background: rgba(255, 255, 255, 0.1);
+  color: #f8fafc;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  padding: 11px 18px;
+  border-radius: 10px;
+  font-weight: 700;
+  font-size: 13.5px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.hydro-showcase-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 18px;
+}
+
+.hydro-showcase-card {
+  background: #ffffff;
+  border: 1px solid #dce5ec;
+  border-radius: 18px;
+  overflow: hidden;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+  display: flex;
+  flex-direction: column;
+}
+
+.hydro-showcase-card img {
+  width: 100%;
+  height: 175px;
+  object-fit: cover;
+  display: block;
+  background: #0b2033;
+}
+
+.hydro-showcase-card__body {
+  padding: 16px;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.hydro-showcase-card__body h3 {
+  margin: 0 0 6px;
+  font-size: 16px;
+  color: #0b2033;
+}
+
+.hydro-showcase-card__body p {
+  margin: 0 0 12px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #475569;
+  flex: 1;
+}
+
+/* Mobile Satellite Map Visibility & Touch Improvements */
+@media (max-width: 767px) {
+  .map-workspace-overlay {
+    max-width: calc(100% - 20px) !important;
+    padding: 8px 10px !important;
+    font-size: 11px !important;
+    bottom: 8px !important;
+    left: 10px !important;
+    pointer-events: none !important;
+  }
+  .map-workspace-overlay p {
+    display: none;
+  }
+  .leaflet-control-layers {
+    font-size: 12px;
+  }
+}
+
+/* Upgraded Borehole Analysis CTA Button */
+.site-analysis-button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 15px 18px;
+  border: none;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #0b2033 0%, #0e7490 60%, #06b6d4 100%) !important;
+  color: #ffffff !important;
+  font-weight: 800;
+  font-size: 14px;
+  letter-spacing: 0.02em;
+  box-shadow: 0 12px 24px rgba(14, 116, 144, 0.28);
+  transition: transform 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
+}
+
+.site-analysis-button:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 16px 30px rgba(14, 116, 144, 0.36);
+}
+
+.site-analysis-button:disabled {
+  opacity: 0.78;
+  cursor: wait;
+}
+
+.site-analysis-button__left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+}
+
+.site-analysis-button__pulse {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.16);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.site-analysis-button__left small {
+  display: block;
+  font-weight: 500;
+  font-size: 11.5px;
+  color: #cffafe;
+  margin-top: 2px;
+}
+
+.site-analysis-button__arrow {
+  font-size: 18px;
+  font-weight: 800;
+  background: rgba(255, 255, 255, 0.18);
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Report Section Tabs */
+.report-section-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  background: #f1f5f9;
+  padding: 6px;
+  border-radius: 12px;
+  border: 1px solid #dce5ec;
+}
+
+.report-section-tab {
+  flex: 1;
+  min-width: 80px;
+  padding: 7px 10px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: #475569;
+  font-size: 11.5px;
+  font-weight: 700;
+  transition: all 0.15s ease;
+}
+
+.report-section-tab.is-active {
+  background: #ffffff;
+  color: #0b2033;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
+}
+
+/* Borehole Well Schematic Card */
+.borehole-schematic-card {
+  background: #ffffff;
+  border: 1px solid #dce5ec;
+  border-radius: 16px;
+  padding: 14px;
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.05);
+}
+
+.borehole-schematic-card__header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.borehole-schematic-eyebrow {
+  display: block;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #0e8799;
+}
+
+.borehole-schematic-card__header h4 {
+  margin: 2px 0 0;
+  font-size: 15px;
+  color: #0b2033;
+}
+
+.borehole-verdict-pill {
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 800;
+}
+
+.borehole-verdict-pill.high {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.borehole-verdict-pill.med {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.borehole-verdict-pill.low {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.borehole-schematic-grid {
+  display: grid;
+  grid-template-columns: 180px 1fr;
+  gap: 12px;
+  align-items: center;
+}
+
+@media (max-width: 520px) {
+  .borehole-schematic-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.borehole-schematic-svg {
+  width: 100%;
+  height: auto;
+  border-radius: 12px;
+  border: 1px solid #cbd5e1;
+  overflow: hidden;
+}
+
+.borehole-schematic-specs {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+}
+
+.borehole-spec-item {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 8px 10px;
+}
+
+.borehole-spec-item span {
+  display: block;
+  font-size: 10px;
+  font-weight: 700;
+  color: #64748b;
+  letter-spacing: 0.05em;
+}
+
+.borehole-spec-item strong {
+  display: block;
+  font-size: 13.5px;
+  color: #0b2033;
+  margin-top: 2px;
+}

@@ -14,8 +14,12 @@ import pandas as pd
 import psycopg2
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
+from admin_api import router as admin_router
 from auth_api import router as auth_router
+from local_db import get_sqlite_conn
 from water_body_api import router as water_body_router
 from soil_digging_api import router as soil_digging_router
 from earth_layer_api import router as earth_layer_router
@@ -68,6 +72,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 app.include_router(auth_router)
+app.include_router(admin_router)
 app.include_router(quotes_router)
 app.include_router(water_body_router)
 app.include_router(soil_digging_router)
@@ -1553,3 +1558,33 @@ async def analyze_site(
         ves_inversion=ves_summary,
         recommended_next_step=next_step,
     )
+
+
+@app.get("/public-settings")
+def get_public_settings():
+    with get_sqlite_conn() as conn:
+        rows = conn.execute("SELECT key, value FROM platform_settings;").fetchall()
+        return {row["key"]: row["value"] for row in rows}
+
+
+FRONTEND_DIST_DIR = os.path.abspath(
+    os.path.join(os.path.dirname(__file__), "..", "frontend", "dist")
+)
+
+if os.path.isdir(FRONTEND_DIST_DIR):
+    assets_dir = os.path.join(FRONTEND_DIST_DIR, "assets")
+    images_dir = os.path.join(FRONTEND_DIST_DIR, "images")
+    if os.path.isdir(assets_dir):
+        app.mount("/assets", StaticFiles(directory=assets_dir), name="spa-assets")
+    if os.path.isdir(images_dir):
+        app.mount("/images", StaticFiles(directory=images_dir), name="spa-images")
+
+    @app.get("/{full_path:path}", include_in_schema=False)
+    def serve_spa(full_path: str):
+        candidate = os.path.join(FRONTEND_DIST_DIR, full_path)
+        if full_path and os.path.isfile(candidate):
+            return FileResponse(candidate)
+        index_html = os.path.join(FRONTEND_DIST_DIR, "index.html")
+        if os.path.isfile(index_html):
+            return FileResponse(index_html)
+        raise HTTPException(status_code=404, detail="Frontend build not found.")

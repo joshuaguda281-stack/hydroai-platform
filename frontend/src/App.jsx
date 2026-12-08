@@ -21,6 +21,9 @@ import {
   CheckCircle2,
   Pickaxe,
   Waves,
+  Shield,
+  Sparkles,
+  Satellite,
 } from "lucide-react";
 import {
   AccountDialog,
@@ -32,6 +35,10 @@ import EvidenceDashboard from "./EvidenceDashboard.jsx";
 import SiteReportExport from "./SiteReportExport.jsx";
 import GeologicalProfile from "./GeologicalProfile.jsx";
 import VESProfile from "./VESProfile.jsx";
+import BoreholeSchematic from "./BoreholeSchematic.jsx";
+import AdminPortal from "./AdminPortal.jsx";
+import { getAnalyzeApiUrl, getApiBaseUrl } from "./apiConfig.js";
+import "./modern-ui.css";
 
 import markerIcon2x from "leaflet/dist/images/marker-icon-2x.png";
 import markerIcon from "leaflet/dist/images/marker-icon.png";
@@ -266,17 +273,35 @@ function MapController({ coords, isMobile, activeView }) {
   const map = useMap();
   useEffect(() => {
     if (activeView !== "analysis") return;
-    map.invalidateSize();
+    const refreshMap = () => {
+      map.invalidateSize({ animate: false });
+    };
+    refreshMap();
+    const t1 = setTimeout(refreshMap, 180);
+    const t2 = setTimeout(refreshMap, 450);
+    window.addEventListener("resize", refreshMap);
+    window.addEventListener("orientationchange", refreshMap);
     map.flyTo([coords.lat, coords.lng], map.getZoom() < 12 ? 13 : map.getZoom(), {
       duration: 0.7,
     });
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+      window.removeEventListener("resize", refreshMap);
+      window.removeEventListener("orientationchange", refreshMap);
+    };
   }, [coords.lat, coords.lng, isMobile, activeView, map]);
   return null;
 }
 
 export default function App() {
   const isMobile = useIsMobile();
-  const [activeView, setActiveView] = useState("analysis");
+  const [activeView, setActiveView] = useState(() =>
+    typeof window !== "undefined" && window.location.pathname.startsWith("/admin")
+      ? "admin"
+      : "analysis"
+  );
+  const [publicSettings, setPublicSettings] = useState({});
   const [accountUser, setAccountUser] = useState(null);
   const [accountDialogMode, setAccountDialogMode] = useState(null);
   const [accountTargetRole, setAccountTargetRole] = useState("customer");
@@ -295,12 +320,20 @@ export default function App() {
   const [vesCurvePoints, setVesCurvePoints] = useState([]);
   const [loading, setLoading] = useState(false);
   const [report, setReport] = useState(null);
+  const [reportTab, setReportTab] = useState("overview");
   const [error, setError] = useState("");
+  const reportSectionRef = React.useRef(null);
 
-  const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000/analyze-site";
-  const API_BASE_URL = import.meta.env.VITE_AUTH_API_URL
-    || (import.meta.env.VITE_API_URL ? new URL(import.meta.env.VITE_API_URL).origin : "http://localhost:8000");
+  const API_URL = getAnalyzeApiUrl();
+  const API_BASE_URL = getApiBaseUrl();
   const area = placeLabel.split(",").slice(0, 2).join(",").trim() || "selected site";
+
+  useEffect(() => {
+    fetch(`${API_BASE_URL}/public-settings`)
+      .then((res) => (res.ok ? res.json() : {}))
+      .then((data) => setPublicSettings(data || {}))
+      .catch(() => {});
+  }, [API_BASE_URL]);
 
   useEffect(() => {
     let active = true;
@@ -501,6 +534,10 @@ export default function App() {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       setReport(data);
+      setReportTab("overview");
+      setTimeout(() => {
+        reportSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }, 120);
     } catch {
       setError("Could not reach the analysis API. Check the backend connection.");
     } finally {
@@ -524,15 +561,22 @@ export default function App() {
         style={{
           ...styles.mapPanel,
           display: activeView === "analysis" ? "block" : "none",
-          height: isMobile ? "44vh" : "100%",
-          minHeight: isMobile ? "290px" : "auto",
+          flex: isMobile ? "none" : 1,
+          height: isMobile ? "46vh" : "100%",
+          minHeight: isMobile ? "320px" : "auto",
+          width: "100%",
+          overflow: "hidden",
           order: isMobile ? 1 : 2,
         }}
       >
         <MapContainer
           center={[coords.lat, coords.lng]}
           zoom={13}
-          style={{ height: "100%", width: "100%" }}
+          style={{
+            height: isMobile ? "46vh" : "100%",
+            minHeight: isMobile ? "320px" : "100%",
+            width: "100%",
+          }}
         >
           <LayersControl position="topright">
             <LayersControl.BaseLayer checked name="Satellite (Esri)">
@@ -647,13 +691,43 @@ export default function App() {
           >
             Evidence registry
           </button>
+          <button
+            type="button"
+            className={activeView === "showcase" ? "portal-nav-active" : ""}
+            onClick={() => setActiveView("showcase")}
+          >
+            <Sparkles size={13} style={{ marginRight: 4, verticalAlign: "-2px" }} />
+            AI Platform
+          </button>
+          <button
+            type="button"
+            className={activeView === "admin" ? "portal-nav-active" : ""}
+            onClick={() => setActiveView("admin")}
+          >
+            <Shield size={13} style={{ marginRight: 4, verticalAlign: "-2px" }} />
+            Admin
+          </button>
         </nav>
+        {publicSettings.platform_announcement && activeView !== "admin" && (
+          <div className="hydro-announcement-bar">
+            <span>
+              <Satellite size={13} style={{ marginRight: 6, verticalAlign: "-2px" }} />
+              {publicSettings.platform_announcement}
+            </span>
+          </div>
+        )}
         <div className="account-toolbar">
           {accountUser ? (
             <>
               <span className="account-greeting">
                 <strong>{accountUser.name}</strong>
-                <small>{accountUser.role === "provider" ? "Drilling company" : "Customer"}</small>
+                <small>
+                  {accountUser.role === "admin"
+                    ? "Administrator"
+                    : accountUser.role === "provider"
+                    ? "Drilling company"
+                    : "Customer"}
+                </small>
               </span>
               <button type="button" className="account-action" onClick={handleSignOut} disabled={signingOut}>
                 {signingOut ? "Signing out..." : "Sign out"}
@@ -693,6 +767,16 @@ export default function App() {
 
         {activeView === "analysis" ? (
           <>
+        <div className="hydro-hero-banner">
+          <img src="/images/hero-hydroai-satellite.svg" alt="HydroAI Satellite & Aquifer Intelligence" />
+          <div className="hydro-hero-banner__overlay">
+            <span className="hydro-hero-banner__tag">
+              <Satellite size={12} /> Satellite + Subsurface AI
+            </span>
+            <h3>HydroAI Groundwater Intelligence</h3>
+            <p>Tap anywhere on the satellite map to run AI feasibility, VES inversion, and water-body analysis.</p>
+          </div>
+        </div>
         {/* SITE ASSESSMENT WORKSPACE */}
         <section className="site-workspace">
           <div className="site-workspace__heading">
@@ -850,15 +934,20 @@ export default function App() {
               disabled={loading}
               className="site-analysis-button"
             >
-              <span>
-                {loading ? "ASSESSMENT IN PROGRESS" : "RUN SITE ASSESSMENT"}
-                <small>
-                  {loading
-                    ? "Processing available site intelligence..."
-                    : "Analyse water, terrain, soil and subsurface"}
-                </small>
+              <span className="site-analysis-button__left">
+                <span className="site-analysis-button__pulse">
+                  <Satellite size={18} />
+                </span>
+                <span>
+                  {loading ? "ANALYZING BOREHOLE SITE..." : "ANALYZE BOREHOLE SITE"}
+                  <small>
+                    {loading
+                      ? "Scanning aquifer, terrain, VES & rainfall data"
+                      : "Run AI feasibility, depth, SWL & drilling report"}
+                  </small>
+                </span>
               </span>
-              <span className="site-analysis-button__arrow">→</span>
+              <span className="site-analysis-button__arrow">{loading ? "…" : "→"}</span>
             </button>
           </form>
         </section>
@@ -871,15 +960,15 @@ export default function App() {
         )}
 
         {report && (
-          <div style={styles.reportCard}>
-                        {/* SITE ASSESSMENT HERO */}
+          <div style={styles.reportCard} ref={reportSectionRef}>
+            {/* SITE ASSESSMENT HERO */}
             <section className="assessment-hero">
               <div className="assessment-hero__top">
                 <div>
                   <span className="assessment-hero__eyebrow">
-                    HYDROAI · SITE INTELLIGENCE
+                    HYDROAI · BOREHOLE INTELLIGENCE REPORT
                   </span>
-                  <h2>Site &amp; Water Assessment</h2>
+                  <h2>Borehole Site &amp; Water Analysis</h2>
                   <p>{report.core_purpose}</p>
                 </div>
 
@@ -901,7 +990,7 @@ export default function App() {
                   isOpenWater ? "is-water" : "is-land"
                 }`}>
                   <span className="assessment-hero__status-dot" />
-                  {isOpenWater ? "Open water location" : "Land site assessment"}
+                  {isOpenWater ? "Open water location" : "Land borehole site"}
                 </span>
 
                 {report.water_body?.water_body_name && (
@@ -912,16 +1001,44 @@ export default function App() {
                 )}
               </div>
             </section>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <h2 style={styles.reportTitle}>Site &amp; Water Assessment</h2>
-              <SiteReportExport report={report} />
-              <span style={{ fontSize: "11px", color: "#64748b" }}>
-                {report.latitude}, {report.longitude}
-              </span>
+
+            <div className="report-section-tabs" role="tablist" aria-label="Borehole report sections">
+              {[
+                { id: "overview", label: "Well & Summary" },
+                { id: "subsurface", label: "Subsurface & VES" },
+                { id: "engineering", label: "Soil & Drilling" },
+                { id: "climate", label: "Rainfall & Evidence" },
+                { id: "all", label: "Full Report" },
+              ].map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={reportTab === t.id}
+                  className={`report-section-tab ${reportTab === t.id ? "is-active" : ""}`}
+                  onClick={() => setReportTab(t.id)}
+                >
+                  {t.label}
+                </button>
+              ))}
             </div>
 
+            {!isOpenWater && (reportTab === "overview" || reportTab === "all") && (
+              <BoreholeSchematic
+                depthRange={report.estimated_depth_range_m}
+                swl={report.estimated_static_water_level_m}
+                screenInterval={
+                  report.spatial_context?.recommended_screen_interval_m
+                    ? `${report.spatial_context.recommended_screen_interval_m[0]}–${report.spatial_context.recommended_screen_interval_m[1]} m`
+                    : null
+                }
+                yieldRange={report.spatial_context?.estimated_yield_m3_hr_range}
+                hitPct={report.hit_probability_pct}
+              />
+            )}
+
             {/* CONSOLIDATED ASSESSMENT QUALITY PANEL */}
-            {(() => {
+            {(reportTab === "climate" || reportTab === "all") && (() => {
               const context = report.spatial_context || {};
 
               const hasValue = (value) =>
@@ -1051,7 +1168,7 @@ export default function App() {
               );
             })()}
 
-            {report.water_body && (
+            {(reportTab === "overview" || reportTab === "all") && report.water_body && (
               <div
                 style={{
                   ...styles.waterBodyBox,
@@ -1074,7 +1191,7 @@ export default function App() {
               </div>
             )}
 
-            {report.parcel_1cm2 && (
+            {(reportTab === "overview" || reportTab === "all") && report.parcel_1cm2 && (
               <div style={styles.parcel1cm2Box}>
                 <div style={styles.sectionTitle}>
                   <MapPin size={15} color="#0369a1" />
@@ -1105,7 +1222,7 @@ export default function App() {
             )}
 
             
-            {isOpenWater ? (
+            {(reportTab === "overview" || reportTab === "all") && (isOpenWater ? (
               <section className="assessment-open-water">
                 <div className="assessment-open-water__icon">
                   <Waves size={25} />
@@ -1210,11 +1327,11 @@ export default function App() {
                   </div>
                 </div>
               </section>
-            )}
+            ))}
 
               
             
-            {report.soil_and_digging && (
+            {(reportTab === "engineering" || reportTab === "all") && report.soil_and_digging && (
               <section className="ground-engineering">
                 <div className="ground-engineering__header">
                   <div className="ground-engineering__icon">
@@ -1308,7 +1425,7 @@ export default function App() {
             )}
 
 
-            {showDualCharts && (
+            {(reportTab === "climate" || reportTab === "all") && showDualCharts && (
               <div
                 style={{
                   ...styles.dualChartsRow,
@@ -1322,7 +1439,7 @@ export default function App() {
               </div>
             )}
 
-            {report.meteorology_rainfall && (
+            {(reportTab === "climate" || reportTab === "all") && report.meteorology_rainfall && (
               <div style={styles.weatherBox}>
                 <div style={styles.sectionTitle}>
                   <CloudRain size={15} color="#0369a1" /> Meteorological Rainfall &amp; Water Balance
@@ -1364,7 +1481,7 @@ export default function App() {
               </div>
             )}
 
-            {report.spatial_context && (
+            {(reportTab === "subsurface" || reportTab === "all") && report.spatial_context && (
               <div style={styles.spatialBox}>
                 <div style={{ fontWeight: 700, fontSize: "12px", marginBottom: "4px" }}>
                   Subsurface &amp; Data Basis
@@ -1402,7 +1519,7 @@ export default function App() {
               </div>
             )}
 
-            {report.earth_layout_to_core?.length > 0 && (
+            {(reportTab === "subsurface" || reportTab === "all") && report.earth_layout_to_core?.length > 0 && (
               <GeologicalProfile
                 layers={report.earth_layout_to_core}
                 isOpenWater={isOpenWater}
@@ -1415,7 +1532,7 @@ export default function App() {
               </div>
             ))}
 
-            {report.ves_layers?.length > 0 && (
+            {(reportTab === "subsurface" || reportTab === "all") && report.ves_layers?.length > 0 && (
               <VESProfile
                 layers={report.ves_layers}
                 inversion={report.ves_inversion}
@@ -1450,6 +1567,93 @@ export default function App() {
           />
         )}
           </>
+        ) : activeView === "admin" ? (
+          <AdminPortal
+            apiBaseUrl={API_BASE_URL}
+            accountUser={accountUser}
+            onAccountChange={setAccountUser}
+            onBackToSite={() => setActiveView("analysis")}
+          />
+        ) : activeView === "showcase" ? (
+          <div className="hydro-showcase">
+            <section className="hydro-showcase-hero">
+              <div>
+                <span className="hydro-hero-banner__tag">
+                  <Sparkles size={13} /> HydroAI Platform v2.5
+                </span>
+                <h2>Modern AI Groundwater &amp; Borehole Siting</h2>
+                <p>
+                  Combining orbital satellite imagery, PostGIS borehole &amp; fault-line intelligence,
+                  1D Vertical Electrical Sounding (VES) inversion, Open-Meteo rainfall telemetry,
+                  and a verified drilling marketplace in one unified application.
+                </p>
+                <div className="hydro-showcase-actions">
+                  <button
+                    type="button"
+                    className="hydro-cta-primary"
+                    onClick={() => setActiveView("analysis")}
+                  >
+                    <Satellite size={16} /> Open Satellite Siting
+                  </button>
+                  <button
+                    type="button"
+                    className="hydro-cta-secondary"
+                    onClick={() => setActiveView("admin")}
+                  >
+                    <Shield size={16} /> Open Django-Style Admin
+                  </button>
+                </div>
+              </div>
+              <img
+                src="/images/hero-hydroai-satellite.svg"
+                alt="HydroAI Satellite Subsurface Scan"
+              />
+            </section>
+
+            <section className="hydro-showcase-grid">
+              <article className="hydro-showcase-card">
+                <img src="/images/ai-subsurface-ves.svg" alt="AI Geophysical VES Inversion" />
+                <div className="hydro-showcase-card__body">
+                  <h3>1D VES &amp; XGBoost Subsurface AI</h3>
+                  <p>
+                    Upload field resistivity CSVs (AB/2, rho_a) for automated 4-layer geophysical
+                    inversion fused with trained XGBoost feasibility modeling.
+                  </p>
+                  <button type="button" className="hydro-admin-btn" onClick={() => setActiveView("analysis")}>
+                    Run Site Analysis
+                  </button>
+                </div>
+              </article>
+
+              <article className="hydro-showcase-card">
+                <img src="/images/drilling-rig-ai.svg" alt="Drilling Rig & Marketplace" />
+                <div className="hydro-showcase-card__body">
+                  <h3>Verified Drilling Marketplace</h3>
+                  <p>
+                    Match target depth, rock hardness, and rig requirements with licensed Kenyan
+                    drilling contractors and track live quote requests.
+                  </p>
+                  <button type="button" className="hydro-admin-btn" onClick={() => openPortal("customer")}>
+                    Open Marketplace
+                  </button>
+                </div>
+              </article>
+
+              <article className="hydro-showcase-card">
+                <img src="/images/ai-command-hub.svg" alt="HydroAI Command Hub & Admin" />
+                <div className="hydro-showcase-card__body">
+                  <h3>Django-Style Admin Command Plane</h3>
+                  <p>
+                    Full control over users, boreholes, fault lines, providers, quote requests,
+                    evidence verification, AI settings, and audit logs.
+                  </p>
+                  <button type="button" className="hydro-admin-btn" onClick={() => setActiveView("admin")}>
+                    Launch Admin Portal
+                  </button>
+                </div>
+              </article>
+            </section>
+          </div>
         ) : activeView === "evidence" ? (
           <EvidenceDashboard apiBaseUrl={API_BASE_URL} />
         ) : (

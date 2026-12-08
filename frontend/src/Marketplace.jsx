@@ -18,12 +18,9 @@ import {
   Wrench,
 } from "lucide-react";
 import "./marketplace.css";
+import { getApiBaseUrl } from "./apiConfig.js";
 
-const API_BASE_URL =
-  import.meta.env.VITE_AUTH_API_URL ||
-  (import.meta.env.VITE_API_URL
-    ? new URL(import.meta.env.VITE_API_URL).origin
-    : "http://localhost:8000");
+const API_BASE_URL = getApiBaseUrl();
 
 const demoProviders = [
   {

@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 560" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="900" y2="560" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#091d32"/>
+      <stop offset="100%" stop-color="#102f4c"/>
+    </linearGradient>
+    <linearGradient id="curve" x1="110" y1="160" x2="780" y2="230" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="50%" stop-color="#2dd4bf"/>
+      <stop offset="100%" stop-color="#818cf8"/>
+    </linearGradient>
+  </defs>
+  <rect width="900" height="560" rx="24" fill="url(#bg)"/>
+  <!-- Isometric Earth Strata Block -->
+  <polygon points="130,305 450,230 770,305 450,380" fill="#1b4332" stroke="#34d399" stroke-width="2"/>
+  <polygon points="130,305 450,380 450,435 130,360" fill="#5c4033"/>
+  <polygon points="450,380 770,305 770,360 450,435" fill="#463026"/>
+  <polygon points="130,360 450,435 450,492 130,417" fill="#0e7490"/>
+  <polygon points="450,435 770,360 770,417 450,492" fill="#0891b2"/>
+  <polygon points="130,417 450,492 450,535 130,460" fill="#1e293b"/>
+  <polygon points="450,492 770,417 770,460 450,535" fill="#0f172a"/>
+  <!-- Resistivity Sounding Arcs -->
+  <g stroke="#38bdf8" stroke-width="2" stroke-opacity="0.55" fill="none">
+    <path d="M270 305 Q450 435 630 305"/>
+    <path d="M200 305 Q450 480 700 305"/>
+    <path d="M335 305 Q450 385 565 305"/>
+  </g>
+  <!-- AI Neural Inversion Curve -->
+  <rect x="85" y="45" width="730" height="175" rx="16" fill="#071626" fill-opacity="0.82" stroke="#1e4e72"/>
+  <path d="M125 170 C215 95, 305 92, 395 145 C475 192, 560 198, 650 120 C705 75, 745 88, 780 105" stroke="url(#curve)" stroke-width="5" stroke-linecap="round"/>
+  <g fill="#67e8f9">
+    <circle cx="125" cy="170" r="6"/><circle cx="265" cy="108" r="6"/>
+    <circle cx="395" cy="145" r="6"/><circle cx="545" cy="184" r="6"/>
+    <circle cx="650" cy="120" r="6"/><circle cx="780" cy="105" r="6"/>
+  </g>
+  <!-- Electrodes -->
+  <g fill="#fbbf24">
+    <rect x="197" y="286" width="6" height="22" rx="2"/>
+    <rect x="267" y="286" width="6" height="22" rx="2"/>
+    <rect x="627" y="286" width="6" height="22" rx="2"/>
+    <rect x="697" y="286" width="6" height="22" rx="2"/>
+  </g>
+</svg>

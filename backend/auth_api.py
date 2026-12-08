@@ -11,6 +11,8 @@ import psycopg2
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
+from local_db import get_sqlite_conn, hash_password as _local_hash_password
+
 DB_DSN = os.getenv(
     "HYDROAI_DB_DSN",
     os.getenv(
@@ -165,6 +167,33 @@ def sign_up(payload: SignUpRequest, response: Response):
             status_code=409,
             detail="An account with this email already exists.",
         ) from exc
+    except psycopg2.OperationalError:
+        with get_sqlite_conn() as sconn:
+            scur = sconn.cursor()
+            scur.execute("SELECT 1 FROM hydroai_users WHERE email = ?;", (email,))
+            if scur.fetchone():
+                raise HTTPException(
+                    status_code=409,
+                    detail="An account with this email already exists.",
+                )
+            scur.execute(
+                """
+                INSERT INTO hydroai_users (name, email, password_hash, role, is_active)
+                VALUES (?, ?, ?, ?, 1);
+                """,
+                (name, email, password_hash, payload.role),
+            )
+            uid = scur.lastrowid
+            user = {"id": uid, "name": name, "email": email, "role": payload.role}
+            token = secrets.token_urlsafe(32)
+            token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+            scur.execute(
+                """
+                INSERT INTO hydroai_sessions (token_hash, user_id, expires_at)
+                VALUES (?, ?, datetime('now', '+' || ? || ' hours'));
+                """,
+                (token_hash, uid, SESSION_TTL_HOURS),
+            )
     except psycopg2.Error as exc:
         raise _storage_unavailable() from exc
 
@@ -202,6 +231,34 @@ def sign_in(payload: SignInRequest, response: Response):
                 user = _public_user(row[:4])
                 token = _new_session(cursor, user["id"])
 
+    except psycopg2.OperationalError:
+        with get_sqlite_conn() as sconn:
+            scur = sconn.cursor()
+            scur.execute(
+                """
+                SELECT id, name, email, role, password_hash, is_active
+                FROM hydroai_users
+                WHERE email = ?;
+                """,
+                (email,),
+            )
+            row = scur.fetchone()
+            if row is None or not row["is_active"] or not _verify_password(payload.password, row["password_hash"]):
+                raise HTTPException(
+                    status_code=401,
+                    detail="Email or password is incorrect.",
+                )
+            user = {"id": row["id"], "name": row["name"], "email": row["email"], "role": row["role"]}
+            token = secrets.token_urlsafe(32)
+            token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+            scur.execute("DELETE FROM hydroai_sessions WHERE expires_at <= datetime('now');")
+            scur.execute(
+                """
+                INSERT INTO hydroai_sessions (token_hash, user_id, expires_at)
+                VALUES (?, ?, datetime('now', '+' || ? || ' hours'));
+                """,
+                (token_hash, user["id"], SESSION_TTL_HOURS),
+            )
     except psycopg2.Error as exc:
         raise _storage_unavailable() from exc
 
@@ -233,6 +290,33 @@ def get_session(request: Request, response: Response):
                 )
                 row = cursor.fetchone()
 
+    except psycopg2.OperationalError:
+        with get_sqlite_conn() as sconn:
+            scur = sconn.cursor()
+            scur.execute(
+                """
+                SELECT
+                    u.id,
+                    u.name,
+                    u.email,
+                    u.role,
+                    pp.id AS provider_id,
+                    u.is_active
+                FROM hydroai_sessions s
+                JOIN hydroai_users u ON u.id = s.user_id
+                LEFT JOIN provider_profiles pp ON pp.user_id = u.id
+                WHERE s.token_hash = ?
+                  AND s.expires_at > datetime('now')
+                  AND u.is_active = 1;
+                """,
+                (token_hash,),
+            )
+            srow = scur.fetchone()
+            row = (
+                (srow["id"], srow["name"], srow["email"], srow["role"], srow["provider_id"], bool(srow["is_active"]))
+                if srow
+                else None
+            )
     except psycopg2.Error as exc:
         raise _storage_unavailable() from exc
 
@@ -256,6 +340,9 @@ def sign_out(request: Request, response: Response):
                         "DELETE FROM hydroai_sessions WHERE token_hash = %s;",
                         (token_hash,),
                     )
+        except psycopg2.OperationalError:
+            with get_sqlite_conn() as sconn:
+                sconn.execute("DELETE FROM hydroai_sessions WHERE token_hash = ?;", (token_hash,))
         except psycopg2.Error as exc:
             raise _storage_unavailable() from exc
 
@@ -295,6 +382,33 @@ def get_current_user(request: Request):
                 )
                 row = cursor.fetchone()
 
+    except psycopg2.OperationalError:
+        with get_sqlite_conn() as sconn:
+            scur = sconn.cursor()
+            scur.execute(
+                """
+                SELECT
+                    u.id,
+                    u.name,
+                    u.email,
+                    u.role,
+                    pp.id AS provider_id,
+                    u.is_active
+                FROM hydroai_sessions s
+                JOIN hydroai_users u ON u.id = s.user_id
+                LEFT JOIN provider_profiles pp ON pp.user_id = u.id
+                WHERE s.token_hash = ?
+                  AND s.expires_at > datetime('now')
+                  AND u.is_active = 1;
+                """,
+                (token_hash,),
+            )
+            srow = scur.fetchone()
+            row = (
+                (srow["id"], srow["name"], srow["email"], srow["role"], srow["provider_id"], bool(srow["is_active"]))
+                if srow
+                else None
+            )
     except psycopg2.Error as exc:
         raise _storage_unavailable() from exc
 
