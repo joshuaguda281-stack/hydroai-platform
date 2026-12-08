@@ -4,7 +4,6 @@ python-multipart
 numpy
 pandas
 psycopg2-binary
-rasterio
 joblib
 scikit-learn
 xgboost

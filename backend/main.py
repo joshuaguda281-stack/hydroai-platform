@@ -19,6 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from admin_api import router as admin_router
 from auth_api import router as auth_router
+from db_config import DB_DSN
 from local_db import get_sqlite_conn
 from water_body_api import router as water_body_router
 from soil_digging_api import router as soil_digging_router
@@ -41,14 +42,6 @@ except ImportError:
     rasterio = None
     Window = None
 import os
-
-DB_DSN = os.getenv(
-    "HYDROAI_DB_DSN",
-    os.getenv(
-        "DATABASE_URL",
-        "dbname=hydroai user=postgres password=postgres host=localhost port=5432",
-    ),
-)
 
 app = FastAPI(
     title="HydroAI Realistic Hydrogeology, Water-Body & Drilling API",
@@ -80,16 +73,13 @@ app.include_router(earth_layer_router)
 app.include_router(evidence_router)
 app.include_router(providers_router)
 
-DB_DSN = os.getenv(
-    "HYDROAI_DB_DSN",
-    "dbname=hydroai user=postgres password=postgres host=localhost port=5432",
-)
+BACKEND_DIR = os.path.dirname(os.path.abspath(__file__))
 DEM_PATH = os.getenv(
-    "HYDROAI_DEM_PATH", os.path.expanduser("~/hydroai-platform/data/dem.tif")
+    "HYDROAI_DEM_PATH", os.path.join(BACKEND_DIR, "..", "data", "dem.tif")
 )
 MODEL_PATH = os.getenv(
     "HYDROAI_MODEL_PATH",
-    os.path.expanduser("~/hydroai-platform/backend/models/groundwater_xgb.joblib"),
+    os.path.join(BACKEND_DIR, "models", "groundwater_xgb.joblib"),
 )
 SEARCH_RADIUS_M = float(os.getenv("HYDROAI_SEARCH_RADIUS_M", "10000"))
 
