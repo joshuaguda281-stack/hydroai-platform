@@ -8,4 +8,6 @@ __pycache__/
 node_modules/
 dist/
 dist-ssr/
+artifacts/
+.vercel/
 .DS_Store
