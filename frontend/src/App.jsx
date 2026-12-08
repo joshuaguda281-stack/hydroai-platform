@@ -19,16 +19,19 @@ import {
   MapPin,
   Search,
   CheckCircle2,
-  FileSpreadsheet,
   Pickaxe,
-  Globe,
   Waves,
 } from "lucide-react";
 import {
   AccountDialog,
   MarketplaceWorkspace,
   ProviderDirectory,
+  submitQuoteRequestToApi,
 } from "./Marketplace.jsx";
+import EvidenceDashboard from "./EvidenceDashboard.jsx";
+import SiteReportExport from "./SiteReportExport.jsx";
+import GeologicalProfile from "./GeologicalProfile.jsx";
+import VESProfile from "./VESProfile.jsx";
 
 import markerIcon2x from "leaflet/dist/images/marker-icon-2x.png";
 import markerIcon from "leaflet/dist/images/marker-icon.png";
@@ -341,40 +344,76 @@ export default function App() {
     openAccountDialog("signin", role);
   };
 
-  const handleAccountSuccess = (user) => {
+  const handleAccountSuccess = async (user) => {
     setAccountUser(user);
     setActiveView(user.role);
     setAccountDialogMode(null);
     setAccountNotice("");
-    if (user.role === "customer" && pendingApplication) {
-      setApplications((current) => [...current, pendingApplication]);
-    }
+
+    const pending = pendingApplication;
     setPendingApplication(null);
+
+    if (user.role === "customer" && pending?.apiPayload) {
+      try {
+        const savedQuote = await submitQuoteRequestToApi(
+          pending.apiPayload,
+          API_BASE_URL
+        );
+
+        setApplications((current) => [
+          savedQuote,
+          ...current.filter((item) => item.id !== savedQuote.id),
+        ]);
+        setActiveView("customer");
+        setAccountNotice("Your drilling quote request has been submitted.");
+      } catch (error) {
+        setAccountNotice(
+          error instanceof Error
+            ? `Signed in, but your saved request could not be submitted: ${error.message}`
+            : "Signed in, but your quote request could not be submitted."
+        );
+      }
+    }
   };
 
-  const handleProviderApply = (provider) => {
-    const application = {
-      id: `${provider.id}-${Date.now()}`,
-      provider,
-      area,
-      status: "New",
-    };
-    if (!accountUser) {
-      setPendingApplication(application);
+  const handleProviderApply = (provider, savedQuote = null, apiPayload = null) => {
+    if (savedQuote) {
+      setApplications((current) => [
+        savedQuote,
+        ...current.filter((item) => item.id !== savedQuote.id),
+      ]);
+      setActiveView("customer");
+      setAccountNotice("");
+      return;
+    }
+
+    if (apiPayload) {
+      setPendingApplication({ provider, apiPayload });
+
+      if (accountUser) {
+        setAccountUser(null);
+        setApplications([]);
+      }
+
       openAccountDialog("signin", "customer");
       return;
     }
-    if (accountUser.role !== "customer") {
-      setAccountNotice("Sign in with a customer account to request a quote.");
+
+    if (!accountUser) {
+      openAccountDialog("signin", "customer");
       return;
     }
-    setApplications((current) => [...current, application]);
-    setActiveView("customer");
+
+    if (accountUser.role !== "customer") {
+      setAccountNotice("Sign in with a customer account to request a quote.");
+    }
   };
 
-  const updateApplicationStatus = (applicationId, status) => {
+  const updateApplicationStatus = (applicationId, status, updatedApplication = null) => {
     setApplications((current) => current.map((application) =>
-      application.id === applicationId ? { ...application, status } : application
+      application.id === applicationId
+        ? updatedApplication || { ...application, status }
+        : application
     ));
   };
 
@@ -531,11 +570,30 @@ export default function App() {
           />
         </MapContainer>
 
-        <div style={styles.mapHint}>
-          <Layers size={14} color="#0284c7" />
-          <span>
-            Satellite • {coords.lat}, {coords.lng}
-          </span>
+        <div className="map-workspace-overlay">
+          <div className="map-workspace-overlay__top">
+            <div className="map-workspace-overlay__indicator">
+              <span />
+              SITE SELECTION ACTIVE
+            </div>
+            <div className="map-workspace-overlay__mode">
+              <Layers size={14} />
+              Satellite imagery
+            </div>
+          </div>
+
+          <div className="map-workspace-overlay__coordinates">
+            <div>
+              <span className="map-workspace-overlay__label">LATITUDE</span>
+              <strong>{Number(coords.lat).toFixed(6)}°</strong>
+            </div>
+            <div>
+              <span className="map-workspace-overlay__label">LONGITUDE</span>
+              <strong>{Number(coords.lng).toFixed(6)}°</strong>
+            </div>
+          </div>
+
+          <p>Click anywhere on the map to select an assessment location.</p>
         </div>
       </main>
 
@@ -581,6 +639,13 @@ export default function App() {
             onClick={() => openPortal("provider")}
           >
             Driller portal
+          </button>
+          <button
+            type="button"
+            className={activeView === "evidence" ? "portal-nav-active" : ""}
+            onClick={() => setActiveView("evidence")}
+          >
+            Evidence registry
           </button>
         </nav>
         <div className="account-toolbar">
@@ -628,97 +693,175 @@ export default function App() {
 
         {activeView === "analysis" ? (
           <>
-        <form onSubmit={handlePlaceSearch} style={styles.card}>
-          <div style={styles.sectionTitle}>
-            <Search size={15} /> Search Place / Area Name
-          </div>
-          <div style={styles.searchRow}>
-            <input
-              type="text"
-              placeholder="Type area, town, lake, or location..."
-              value={placeQuery}
-              onChange={(e) => setPlaceQuery(e.target.value)}
-              style={styles.input}
-            />
-            <button type="submit" disabled={searchingPlace} style={styles.secondaryBtn}>
-              {searchingPlace ? "..." : "Find"}
-            </button>
-          </div>
-          {placeLabel && <div style={styles.placeCaption}>{placeLabel}</div>}
-        </form>
-
-        <form onSubmit={handleAnalyze} style={styles.card}>
-          <div style={styles.sectionTitle}>
-            <MapPin size={15} /> Site &amp; Survey Inputs
+        {/* SITE ASSESSMENT WORKSPACE */}
+        <section className="site-workspace">
+          <div className="site-workspace__heading">
+            <span className="site-workspace__eyebrow">GROUNDWATER INTELLIGENCE</span>
+            <h2>New Site Assessment</h2>
+            <p>Identify a location and configure your groundwater investigation.</p>
           </div>
 
-          <div style={styles.coordGrid}>
-            <div>
-              <label style={styles.label}>Latitude</label>
-              <input
-                type="number"
-                step="any"
-                value={coords.lat}
-                onChange={(e) =>
-                  setCoords({ ...coords, lat: parseFloat(e.target.value) || 0 })
-                }
-                style={styles.input}
-                required
-              />
-            </div>
-            <div>
-              <label style={styles.label}>Longitude</label>
-              <input
-                type="number"
-                step="any"
-                value={coords.lng}
-                onChange={(e) =>
-                  setCoords({ ...coords, lng: parseFloat(e.target.value) || 0 })
-                }
-                style={styles.input}
-                required
-              />
-            </div>
-          </div>
-
-          <div style={{ marginTop: "10px" }}>
-            <label style={styles.label}>Intended Water Use</label>
-            <select
-              value={intendedUse}
-              onChange={(e) => setIntendedUse(e.target.value)}
-              style={styles.input}
-            >
-              <option value="domestic">Domestic / Household</option>
-              <option value="irrigation">Agricultural Irrigation</option>
-              <option value="commercial">Commercial / Institutional</option>
-            </select>
-          </div>
-          <p className="site-area-note">
-            Small plots are supported by analyzing the selected coordinate. This is a point estimate, not a 1 m × 1 m resolution map.
-          </p>
-
-          <div style={{ marginTop: "10px" }}>
-            <label style={styles.label}>Optional VES Sounding CSV (ab2, mn2, rho_a)</label>
-            <label style={styles.fileDrop}>
-              <Upload size={15} color="#0284c7" />
-              <span style={{ fontSize: "12px" }}>
-                {vesFile ? vesFile.name : "Attach VES CSV (optional)"}
-              </span>
-              <input
-                type="file"
-                accept=".csv"
-                onChange={handleVesFileChange}
-                style={{ display: "none" }}
-              />
+          <form onSubmit={handlePlaceSearch} className="site-search">
+            <label className="site-workspace__label">
+              <Search size={14} />
+              FIND AN AREA
             </label>
-          </div>
+            <div className="site-search__row">
+              <input
+                type="text"
+                placeholder="Search town, area, landmark or lake..."
+                value={placeQuery}
+                onChange={(e) => setPlaceQuery(e.target.value)}
+                className="site-workspace__input"
+              />
+              <button
+                type="submit"
+                disabled={searchingPlace}
+                className="site-search__button"
+              >
+                {searchingPlace ? "Finding..." : "Find"}
+              </button>
+            </div>
+            {placeLabel && (
+              <div className="site-search__result">
+                <MapPin size={13} />
+                {placeLabel}
+              </div>
+            )}
+          </form>
 
-          {vesCurvePoints.length >= 2 && <VesCurveChart points={vesCurvePoints} />}
+          <form onSubmit={handleAnalyze} className="site-assessment-form">
+            <div className="site-form-section">
+              <div className="site-form-section__heading">
+                <div className="site-form-section__icon">
+                  <MapPin size={17} />
+                </div>
+                <div>
+                  <h3>Assessment location</h3>
+                  <p>Set the exact point to investigate</p>
+                </div>
+              </div>
 
-          <button type="submit" disabled={loading} style={styles.primaryBtn}>
-            {loading ? "Checking Water Body, Soil & Subsurface..." : "Run Full Site Analysis"}
-          </button>
-        </form>
+              <div className="site-coordinate-grid">
+                <div>
+                  <label className="site-workspace__label">LATITUDE</label>
+                  <input
+                    type="number"
+                    step="any"
+                    value={coords.lat}
+                    onChange={(e) =>
+                      setCoords({ ...coords, lat: parseFloat(e.target.value) || 0 })
+                    }
+                    className="site-workspace__input"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="site-workspace__label">LONGITUDE</label>
+                  <input
+                    type="number"
+                    step="any"
+                    value={coords.lng}
+                    onChange={(e) =>
+                      setCoords({ ...coords, lng: parseFloat(e.target.value) || 0 })
+                    }
+                    className="site-workspace__input"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div className="site-coordinate-hint">
+                <span className="site-coordinate-hint__dot" />
+                Coordinates update with your selected map location.
+              </div>
+            </div>
+
+            <div className="site-form-section">
+              <div className="site-form-section__heading">
+                <div className="site-form-section__icon">
+                  <Droplets size={17} />
+                </div>
+                <div>
+                  <h3>Water requirements</h3>
+                  <p>What will the groundwater be used for?</p>
+                </div>
+              </div>
+
+              <label className="site-workspace__label">INTENDED WATER USE</label>
+              <select
+                value={intendedUse}
+                onChange={(e) => setIntendedUse(e.target.value)}
+                className="site-workspace__input site-workspace__select"
+              >
+                <option value="domestic">Domestic / Household</option>
+                <option value="irrigation">Agricultural Irrigation</option>
+                <option value="commercial">Commercial / Institutional</option>
+              </select>
+
+              <p className="site-workspace__note">
+                Site assessment is based on the selected coordinate. It is a
+                point estimate, not a high-resolution parcel map.
+              </p>
+            </div>
+
+            <div className="site-form-section">
+              <div className="site-form-section__heading">
+                <div className="site-form-section__icon">
+                  <Layers size={17} />
+                </div>
+                <div>
+                  <h3>Geophysical survey</h3>
+                  <p>Include field resistivity data if available</p>
+                </div>
+              </div>
+
+              <label className="site-workspace__label">
+                VES SOUNDING DATA
+                <span className="site-workspace__optional">OPTIONAL</span>
+              </label>
+
+              <label className="site-file-upload">
+                <Upload size={19} />
+                <span>
+                  <strong>{vesFile ? vesFile.name : "Upload VES survey CSV"}</strong>
+                  <small>CSV format · ab2, mn2, rho_a</small>
+                </span>
+                <span className="site-file-upload__action">
+                  {vesFile ? "Selected" : "Browse"}
+                </span>
+                <input
+                  type="file"
+                  accept=".csv"
+                  onChange={handleVesFileChange}
+                  hidden
+                />
+              </label>
+
+              {vesCurvePoints.length >= 2 && (
+                <div className="site-ves-preview">
+                  <VesCurveChart points={vesCurvePoints} />
+                </div>
+              )}
+            </div>
+
+            <button
+              type="submit"
+              disabled={loading}
+              className="site-analysis-button"
+            >
+              <span>
+                {loading ? "ASSESSMENT IN PROGRESS" : "RUN SITE ASSESSMENT"}
+                <small>
+                  {loading
+                    ? "Processing available site intelligence..."
+                    : "Analyse water, terrain, soil and subsurface"}
+                </small>
+              </span>
+              <span className="site-analysis-button__arrow">→</span>
+            </button>
+          </form>
+        </section>
 
         {error && (
           <div style={styles.errorBox}>
@@ -729,13 +872,184 @@ export default function App() {
 
         {report && (
           <div style={styles.reportCard}>
-            <div style={styles.purposeNote}>{report.core_purpose}</div>
+                        {/* SITE ASSESSMENT HERO */}
+            <section className="assessment-hero">
+              <div className="assessment-hero__top">
+                <div>
+                  <span className="assessment-hero__eyebrow">
+                    HYDROAI · SITE INTELLIGENCE
+                  </span>
+                  <h2>Site &amp; Water Assessment</h2>
+                  <p>{report.core_purpose}</p>
+                </div>
+
+                <div className="assessment-hero__export">
+                  <SiteReportExport report={report} />
+                </div>
+              </div>
+
+              <div className="assessment-hero__details">
+                <div className="assessment-hero__location">
+                  <MapPin size={16} />
+                  <span>
+                    {Number(report.latitude).toFixed(6)},{" "}
+                    {Number(report.longitude).toFixed(6)}
+                  </span>
+                </div>
+
+                <span className={`assessment-hero__status ${
+                  isOpenWater ? "is-water" : "is-land"
+                }`}>
+                  <span className="assessment-hero__status-dot" />
+                  {isOpenWater ? "Open water location" : "Land site assessment"}
+                </span>
+
+                {report.water_body?.water_body_name && (
+                  <span className="assessment-hero__waterbody">
+                    <Waves size={14} />
+                    {report.water_body.water_body_name}
+                  </span>
+                )}
+              </div>
+            </section>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
               <h2 style={styles.reportTitle}>Site &amp; Water Assessment</h2>
+              <SiteReportExport report={report} />
               <span style={{ fontSize: "11px", color: "#64748b" }}>
                 {report.latitude}, {report.longitude}
               </span>
             </div>
+
+            {/* CONSOLIDATED ASSESSMENT QUALITY PANEL */}
+            {(() => {
+              const context = report.spatial_context || {};
+
+              const hasValue = (value) =>
+                value !== null &&
+                value !== undefined &&
+                value !== "" &&
+                !(typeof value === "number" && Number.isNaN(value));
+
+              const checks = [
+                {
+                  label: "Site coordinates",
+                  available: hasValue(report.latitude) && hasValue(report.longitude),
+                },
+                {
+                  label: "Water-body assessment",
+                  available: Boolean(report.water_body),
+                },
+                {
+                  label: "Terrain and spatial context",
+                  available: Boolean(report.spatial_context),
+                },
+                {
+                  label: "Soil and drilling assessment",
+                  available: Boolean(report.soil_and_digging),
+                },
+                {
+                  label: "Geological interpretation",
+                  available: Boolean(report.earth_layout_to_core?.length),
+                },
+                {
+                  label: "VES survey interpretation",
+                  available: Boolean(report.ves_inversion),
+                },
+                {
+                  label: "Rainfall information",
+                  available: Boolean(report.meteorology_rainfall),
+                },
+                {
+                  label: "Water-quality alerts",
+                  available: Boolean(report.water_quality_alerts?.length),
+                },
+              ];
+
+              const available = checks.filter((item) => item.available).length;
+              const sources = Array.isArray(context.data_sources_used)
+                ? context.data_sources_used
+                : [];
+              const engine = context.prediction_engine || "Not specified";
+
+              return (
+                <section className="assessment-quality">
+                  <div className="assessment-quality__header">
+                    <div>
+                      <span className="assessment-quality__eyebrow">
+                        REPORT TRANSPARENCY
+                      </span>
+                      <h3>Assessment Quality &amp; Evidence</h3>
+                      <p>
+                        A summary of the information available to this assessment.
+                      </p>
+                    </div>
+
+                    <div className="assessment-quality__coverage">
+                      <strong>{available}/{checks.length}</strong>
+                      <span>Data sections available</span>
+                    </div>
+                  </div>
+
+                  <div className="assessment-quality__progress">
+                    <div
+                      className="assessment-quality__progress-fill"
+                      style={{ width: `${(available / checks.length) * 100}%` }}
+                    />
+                  </div>
+
+                  <div className="assessment-quality__checks">
+                    {checks.map(({ label, available: present }) => (
+                      <div
+                        key={label}
+                        className={`assessment-quality__check ${
+                          present ? "is-available" : "is-missing"
+                        }`}
+                      >
+                        <span className="assessment-quality__check-icon">
+                          {present ? "✓" : "—"}
+                        </span>
+                        <span>{label}</span>
+                        <span className="assessment-quality__check-status">
+                          {present ? "Available" : "Unavailable"}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="assessment-quality__metadata">
+                    <div>
+                      <span>Prediction engine</span>
+                      <strong>{engine}</strong>
+                    </div>
+                    <div>
+                      <span>Reported data sources</span>
+                      <strong>
+                        {sources.length
+                          ? sources.join(" · ")
+                          : "Not specified in this report"}
+                      </strong>
+                    </div>
+                  </div>
+
+                  <div className="assessment-quality__notice">
+                    <strong>Important scientific limitation</strong>
+                    <p>
+                      This is a preliminary, model-assisted site assessment,
+                      not confirmation of groundwater or drilling success.
+                      Water-potential percentages, depth, yield, water level
+                      and cost figures are indicative estimates unless supported
+                      by independently verified field measurements. The displayed
+                      water-potential percentage is not a calibrated probability
+                      of drilling success. VES interpretations are model-derived
+                      and are not measured borehole lithology logs. Confirm
+                      conditions through professional hydrogeological
+                      investigation, field geophysics and appropriate pumping
+                      tests before drilling.
+                    </p>
+                  </div>
+                </section>
+              );
+            })()}
 
             {report.water_body && (
               <div
@@ -790,72 +1104,209 @@ export default function App() {
               </div>
             )}
 
+            
             {isOpenWater ? (
-              <div style={styles.openWaterNotice}>
-                <strong>Submerged Water Body:</strong> This point is on water (
-                {report.water_body?.water_body_name}), not dry land. Land borehole depth, casing screen,
-                and KSh land-drilling cost estimates are not applicable here.
-              </div>
+              <section className="assessment-open-water">
+                <div className="assessment-open-water__icon">
+                  <Waves size={25} />
+                </div>
+                <div>
+                  <span>OPEN WATER LOCATION</span>
+                  <h3>Land drilling estimates are not applicable</h3>
+                  <p>
+                    This assessment point is located on{" "}
+                    {report.water_body?.water_body_name || "a water body"},
+                    not dry land. Borehole depth, casing screen and land-drilling
+                    cost estimates should not be interpreted for this location.
+                  </p>
+                </div>
+              </section>
             ) : (
-              <>
-                <div style={styles.metricsGrid}>
-                  <div style={styles.metricBox}>
-                    <span style={styles.metricLabel}>Water Hit Probability</span>
-                    <strong style={styles.metricValue}>{report.hit_probability_pct}%</strong>
+              <section className="assessment-metrics">
+                <div className="assessment-metrics__heading">
+                  <div>
+                    <span>GROUNDWATER INDICATORS</span>
+                    <h3>Site Assessment Overview</h3>
                   </div>
-                  <div style={styles.metricBox}>
-                    <span style={styles.metricLabel}>Est. Borehole Depth</span>
-                    <strong style={styles.metricValue}>
-                      {report.estimated_depth_range_m[0]}–{report.estimated_depth_range_m[1]} m
-                    </strong>
-                    <span style={{ fontSize: "10px", color: "#475569", display: "block", marginTop: "2px" }}>
-                      Water Level Below Ground (SWL): ~{report.estimated_static_water_level_m} m • Yield:{" "}
-                      {report.spatial_context?.estimated_yield_m3_hr_range?.[0]}–
-                      {report.spatial_context?.estimated_yield_m3_hr_range?.[1]} m³/h
+                  <span className="assessment-metrics__tag">
+                    Indicative estimates
+                  </span>
+                </div>
+
+                <div className="assessment-metrics__grid">
+                  <article className="assessment-metric assessment-metric--highlight">
+                    <span className="assessment-metric__label">
+                      Indicative water potential
                     </span>
+                    <strong className="assessment-metric__value">
+                      {report.hit_probability_pct ?? "—"}
+                      {report.hit_probability_pct != null ? "%" : ""}
+                    </strong>
+                    <span className="assessment-metric__note">
+                      Model-derived indicator, not a calibrated success probability
+                    </span>
+                  </article>
+
+                  <article className="assessment-metric">
+                    <span className="assessment-metric__label">
+                      Estimated borehole depth
+                    </span>
+                    <strong className="assessment-metric__value">
+                      {report.estimated_depth_range_m?.[0] ?? "—"}
+                      {report.estimated_depth_range_m?.[1] != null
+                        ? `–${report.estimated_depth_range_m[1]}`
+                        : ""}
+                      {report.estimated_depth_range_m ? " m" : ""}
+                    </strong>
+                    <span className="assessment-metric__note">
+                      Indicative drilling depth range
+                    </span>
+                  </article>
+
+                  <article className="assessment-metric">
+                    <span className="assessment-metric__label">
+                      Static water level
+                    </span>
+                    <strong className="assessment-metric__value">
+                      {report.estimated_static_water_level_m ?? "—"}
+                      {report.estimated_static_water_level_m != null ? " m" : ""}
+                    </strong>
+                    <span className="assessment-metric__note">
+                      Estimated below ground level
+                    </span>
+                  </article>
+
+                  <article className="assessment-metric">
+                    <span className="assessment-metric__label">
+                      Estimated yield
+                    </span>
+                    <strong className="assessment-metric__value">
+                      {report.spatial_context?.estimated_yield_m3_hr_range?.[0] ?? "—"}
+                      {report.spatial_context?.estimated_yield_m3_hr_range?.[1] != null
+                        ? `–${report.spatial_context.estimated_yield_m3_hr_range[1]}`
+                        : ""}
+                    </strong>
+                    <span className="assessment-metric__note">
+                      Cubic metres per hour (m³/h)
+                    </span>
+                  </article>
+                </div>
+
+                <div className="assessment-cost">
+                  <div className="assessment-cost__icon">
+                    <Pickaxe size={21} />
+                  </div>
+                  <div className="assessment-cost__details">
+                    <span>ESTIMATED DRILLING &amp; EQUIPPING COST</span>
+                    <strong>
+                      {report.estimated_drilling_cost_kes
+                        ? `KSh ${report.estimated_drilling_cost_kes[0].toLocaleString()} – ${report.estimated_drilling_cost_kes[1].toLocaleString()}`
+                        : "Not available"}
+                    </strong>
+                    <small>
+                      Indicative cost range in Kenyan Shillings. Actual quotations
+                      depend on site conditions, drilling depth, equipment and contractor.
+                    </small>
                   </div>
                 </div>
-
-                <div style={styles.costBox}>
-                  <span style={styles.metricLabel}>Est. Land Drilling &amp; Equipping Range</span>
-                  <strong style={styles.costValue}>
-                    KSh {report.estimated_drilling_cost_kes[0].toLocaleString()} –{" "}
-                    {report.estimated_drilling_cost_kes[1].toLocaleString()}
-                  </strong>
-                </div>
-              </>
+              </section>
             )}
 
+              
+            
             {report.soil_and_digging && (
-              <div style={styles.soilBox}>
-                <div style={styles.sectionTitle}>
-                  <Pickaxe size={15} color="#7c2d12" /> Soil, Manual Digging, Rocks &amp; Drilling Rigs
-                </div>
-                <div style={{ fontSize: "11px", color: "#1e293b", lineHeight: 1.5 }}>
-                  <div><strong>Soil / Bed Material:</strong> {report.soil_and_digging.dominant_soil_type}</div>
-                  <div><strong>Workability / Moisture:</strong> {report.soil_and_digging.soil_drainage_and_workability}</div>
+              <section className="ground-engineering">
+                <div className="ground-engineering__header">
+                  <div className="ground-engineering__icon">
+                    <Pickaxe size={22} />
+                  </div>
                   <div>
-                    <strong>Manual Digging:</strong> {report.soil_and_digging.manual_digging_feasibility_label}
+                    <span>GROUND CONDITIONS &amp; DRILLING</span>
+                    <h3>Soil &amp; Drilling Intelligence</h3>
+                    <p>
+                      Preliminary interpretation of ground material,
+                      excavation feasibility and drilling requirements.
+                    </p>
                   </div>
-                  <p style={{ margin: "3px 0", color: "#334155" }}>
-                    {report.soil_and_digging.manual_digging_notes}
-                  </p>
+                </div>
+
+                <div className="ground-engineering__grid">
+                  <article className="ground-engineering__card">
+                    <span className="ground-engineering__number">01</span>
+                    <span className="ground-engineering__label">
+                      DOMINANT GROUND MATERIAL
+                    </span>
+                    <h4>
+                      {report.soil_and_digging.dominant_soil_type || "Not available"}
+                    </h4>
+                    <p>
+                      {report.soil_and_digging.soil_drainage_and_workability ||
+                        "No workability information available."}
+                    </p>
+                  </article>
+
+                  <article className="ground-engineering__card">
+                    <span className="ground-engineering__number">02</span>
+                    <span className="ground-engineering__label">
+                      MANUAL EXCAVATION
+                    </span>
+                    <h4>
+                      {report.soil_and_digging.manual_digging_feasibility_label ||
+                        "Not assessed"}
+                    </h4>
+                    <p>
+                      {report.soil_and_digging.manual_digging_notes ||
+                        "No excavation guidance available."}
+                    </p>
+                  </article>
+
+                  <article className="ground-engineering__card">
+                    <span className="ground-engineering__number">03</span>
+                    <span className="ground-engineering__label">
+                      ROCK &amp; BOULDER HINDRANCE
+                    </span>
+                    <h4>
+                      {report.soil_and_digging.rock_hindrance_risk || "Not assessed"}
+                    </h4>
+                    <p>
+                      {report.soil_and_digging.expected_rock_and_boulder_notes ||
+                        "No rock-hindrance information available."}
+                    </p>
+                  </article>
+                </div>
+
+                <div className="ground-engineering__recommendation">
                   <div>
-                    <strong>Rock Hindrance:</strong> {report.soil_and_digging.rock_hindrance_risk}
+                    <span>DRILLING APPROACH</span>
+                    <h4>Recommended Methods &amp; Equipment</h4>
                   </div>
-                  <p style={{ margin: "3px 0", color: "#334155" }}>
-                    {report.soil_and_digging.expected_rock_and_boulder_notes}
-                  </p>
-                  <div style={{ marginTop: "4px" }}>
-                    <strong>Drilling / Access Guidance:</strong>{" "}
-                    {report.soil_and_digging.recommended_drilling_methods?.join(" • ")}
+
+                  <div className="ground-engineering__methods">
+                    {report.soil_and_digging.recommended_drilling_methods?.length ? (
+                      report.soil_and_digging.recommended_drilling_methods.map(
+                        (method, index) => (
+                          <span key={`${method}-${index}`}>{method}</span>
+                        )
+                      )
+                    ) : (
+                      <span>Drilling method not specified</span>
+                    )}
                   </div>
-                  <p style={{ margin: "2px 0 0", color: "#334155" }}>
-                    {report.soil_and_digging.drilling_method_rationale}
+
+                  <p>
+                    {report.soil_and_digging.drilling_method_rationale ||
+                      "No drilling rationale provided."}
                   </p>
                 </div>
-              </div>
+
+                <div className="ground-engineering__disclaimer">
+                  Preliminary ground-condition guidance. Confirm actual
+                  lithology, rock strength and excavation conditions through
+                  site investigation before selecting equipment.
+                </div>
+              </section>
             )}
+
 
             {showDualCharts && (
               <div
@@ -943,44 +1394,19 @@ export default function App() {
                     (Success: {report.spatial_context.neighbor_success_rate_pct}%, Median Depth:{" "}
                     {report.spatial_context.neighbor_median_depth_m} m)
                   </div>
-                  <div>Engine: {report.spatial_context.prediction_engine}</div>
-                  <div>Sources: {report.spatial_context.data_sources_used?.join(" • ")}</div>
+                                   <div>Engine: {report.spatial_context.prediction_engine}</div>
+                  <div>
+                    Sources: {report.spatial_context.data_sources_used?.join(" • ")}
+                  </div>
                 </div>
               </div>
             )}
 
-            {report.earth_layout_to_core && report.earth_layout_to_core.length > 0 && (
-              <div style={styles.earthBox}>
-                <div style={styles.sectionTitle}>
-                  <Globe size={15} color="#1e3a8a" /> Earth Layout: Surface to Core
-                </div>
-                <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
-                  {report.earth_layout_to_core.map((item, idx) => (
-                    <div
-                      key={idx}
-                      style={{
-                        backgroundColor: "#ffffff",
-                        border: "1px solid #dbeafe",
-                        borderRadius: "5px",
-                        padding: "6px",
-                        fontSize: "10.5px",
-                        lineHeight: 1.4,
-                      }}
-                    >
-                      <div style={{ fontWeight: 700, color: "#0f172a" }}>
-                        {item.zone_name}{" "}
-                        <span style={{ fontWeight: 500, color: "#475569" }}>
-                          ({item.depth_span_label})
-                        </span>
-                      </div>
-                      <div style={{ color: "#334155" }}>{item.composition}</div>
-                      <div style={{ color: "#475569" }}>
-                        State: {item.physical_state} • {item.relevance_to_project}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
+            {report.earth_layout_to_core?.length > 0 && (
+              <GeologicalProfile
+                layers={report.earth_layout_to_core}
+                isOpenWater={isOpenWater}
+              />
             )}
 
             {report.water_quality_alerts?.map((item, idx) => (
@@ -989,82 +1415,54 @@ export default function App() {
               </div>
             ))}
 
-            {report.ves_inversion && (
-              <div
-                style={{
-                  fontSize: "11px",
-                  color: "#0f172a",
-                  backgroundColor: "#f8fafc",
-                  padding: "6px 8px",
-                  borderRadius: "6px",
-                  border: "1px solid #e2e8f0",
-                }}
-              >
-                <strong>1D VES Inversion:</strong> {report.ves_inversion.stations_count} stations (
-                {report.ves_inversion.ab2_min_m}–{report.ves_inversion.ab2_max_m} m AB/2) • RMS Error:{" "}
-                <strong>{report.ves_inversion.rms_error_pct}%</strong>
-                {report.ves_inversion.target_aquifer_depth_m && (
-                  <>
-                    {" "}
-- Target Aquifer:{" "}
-                    <strong>
-                      {report.ves_inversion.target_aquifer_depth_m[0]}–
-                      {report.ves_inversion.target_aquifer_depth_m[1]} m
-                    </strong>
-                  </>
-                )}
-              </div>
+            {report.ves_layers?.length > 0 && (
+              <VESProfile
+                layers={report.ves_layers}
+                inversion={report.ves_inversion}
+              />
             )}
 
-            {report.ves_layers && (
-              <div>
-                <div style={styles.sectionTitle}>
-                  <FileSpreadsheet size={15} /> VES Sounding Layers
-                </div>
-                <table style={styles.table}>
-                  <thead>
-                    <tr>
-                      <th style={styles.th}>#</th>
-                      <th style={styles.th}>Depth (m)</th>
-                      <th style={styles.th}>ρ (Ω·m)</th>
-                      <th style={styles.th}>Zone</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {report.ves_layers.map((l) => (
-                      <tr key={l.layer}>
-                        <td style={styles.td}>{l.layer}</td>
-                        <td style={styles.td}>
-                          {l.depth_from_m}–{l.depth_to_m}
-                        </td>
-                        <td style={styles.td}>{l.resistivity_ohm_m}</td>
-                        <td style={styles.td}>{l.hydro_interpretation}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+            <section className="assessment-recommendation">
+              <div className="assessment-recommendation__icon">
+                <CheckCircle2 size={21} />
               </div>
-            )}
-
-            <div style={styles.nextStep}>
-              <CheckCircle2 size={15} color="#0284c7" />
-              <span style={{ fontSize: "12px" }}>{report.recommended_next_step}</span>
-            </div>
+              <div className="assessment-recommendation__content">
+                <span className="assessment-recommendation__eyebrow">
+                  SITE ASSESSMENT · NEXT ACTION
+                </span>
+                <h3>Recommended Next Step</h3>
+                <p>{report.recommended_next_step}</p>
+                <span className="assessment-recommendation__note">
+                  Review the supporting geological and geophysical evidence
+                  before committing to drilling.
+                </span>
+              </div>
+            </section>
           </div>
         )}
         {report && !isOpenWater && (
-          <ProviderDirectory area={area} onApply={handleProviderApply} />
+          <ProviderDirectory
+            area={area}
+            onApply={handleProviderApply}
+            coords={coords}
+            siteReport={report}
+            apiBaseUrl={API_BASE_URL}
+          />
         )}
           </>
+        ) : activeView === "evidence" ? (
+          <EvidenceDashboard apiBaseUrl={API_BASE_URL} />
         ) : (
           <MarketplaceWorkspace
             view={activeView}
             onViewChange={setActiveView}
             onSignOut={handleSignOut}
             applications={applications}
+            onApplicationsLoaded={setApplications}
             onApplicationStatusChange={updateApplicationStatus}
             area={area}
             user={accountUser}
+            apiBaseUrl={API_BASE_URL}
           />
         )}
       </aside>

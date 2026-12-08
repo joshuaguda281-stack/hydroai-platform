@@ -182,3 +182,2013 @@
     border-right-color: var(--border);
   }
 }
+
+/* =========================================
+   HYDROAI — CONSOLIDATED REPORT QUALITY
+========================================= */
+
+.assessment-quality {
+  margin: 14px 0;
+  padding: 18px;
+  border: 1px solid #dbe4ee;
+  border-radius: 12px;
+  background: #ffffff;
+  color: #172b42;
+  box-shadow: 0 3px 12px rgba(15, 35, 60, 0.04);
+}
+
+.assessment-quality__header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.assessment-quality__eyebrow {
+  color: #087e8b;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1.3px;
+}
+
+.assessment-quality__header h3 {
+  margin: 5px 0;
+  color: #10263f;
+  font-size: 16px;
+  font-weight: 750;
+}
+
+.assessment-quality__header p {
+  margin: 0;
+  color: #64748b;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.assessment-quality__coverage {
+  min-width: 130px;
+  padding: 10px 13px;
+  border: 1px solid #cce9e9;
+  border-radius: 9px;
+  background: #f0fbfa;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.assessment-quality__coverage strong {
+  color: #087e8b;
+  font-size: 23px;
+  line-height: 1.2;
+}
+
+.assessment-quality__coverage span {
+  color: #55727b;
+  font-size: 10px;
+}
+
+.assessment-quality__progress {
+  height: 6px;
+  margin-bottom: 14px;
+  overflow: hidden;
+  border-radius: 10px;
+  background: #e9eff5;
+}
+
+.assessment-quality__progress-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: #0d9488;
+  transition: width 250ms ease;
+}
+
+.assessment-quality__checks {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.assessment-quality__check {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid #e5ebf1;
+  border-radius: 8px;
+  background: #fbfdff;
+  font-size: 11px;
+}
+
+.assessment-quality__check.is-available {
+  border-color: #d4ebe3;
+  background: #f6fcf9;
+}
+
+.assessment-quality__check.is-missing {
+  color: #718096;
+  background: #f8fafc;
+}
+
+.assessment-quality__check-icon {
+  flex: 0 0 19px;
+  width: 19px;
+  height: 19px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #e0f2ec;
+  color: #087e61;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.assessment-quality__check.is-missing
+.assessment-quality__check-icon {
+  background: #edf1f5;
+  color: #8291a3;
+}
+
+.assessment-quality__check-status {
+  margin-left: auto;
+  color: #648073;
+  font-size: 9px;
+  white-space: nowrap;
+}
+
+.assessment-quality__check.is-missing
+.assessment-quality__check-status {
+  color: #8995a4;
+}
+
+.assessment-quality__metadata {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid #e8edf3;
+}
+
+.assessment-quality__metadata div {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.assessment-quality__metadata span {
+  color: #8491a1;
+  font-size: 10px;
+}
+
+.assessment-quality__metadata strong {
+  color: #334b63;
+  font-size: 11px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.assessment-quality__notice {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border: 1px solid #f2dfb8;
+  border-left: 4px solid #d99b32;
+  border-radius: 8px;
+  background: #fffbf2;
+}
+
+.assessment-quality__notice strong {
+  color: #895b12;
+  font-size: 11px;
+}
+
+.assessment-quality__notice p {
+  margin: 5px 0 0;
+  color: #765d35;
+  font-size: 11px;
+  line-height: 1.65;
+}
+
+@media (max-width: 600px) {
+  .assessment-quality {
+    padding: 13px;
+  }
+
+  .assessment-quality__checks {
+    grid-template-columns: 1fr;
+  }
+
+  .assessment-quality__metadata {
+    grid-template-columns: 1fr;
+  }
+
+  .assessment-quality__coverage {
+    width: 100%;
+  }
+}
+/* HYDROAI SITE ASSESSMENT HERO */
+
+.assessment-hero {
+  position: relative;
+  overflow: hidden;
+  margin: 0 0 18px;
+  padding: 25px;
+  border-radius: 16px;
+  color: #f8fafc;
+  background:
+    radial-gradient(ellipse at 90% 0%, rgba(14, 165, 233, 0.2), transparent 45%),
+    linear-gradient(125deg, #0b1729 0%, #102b43 65%, #123c50 100%);
+  border: 1px solid #25445b;
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.14);
+}
+
+.assessment-hero__top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.assessment-hero__eyebrow {
+  display: block;
+  margin-bottom: 10px;
+  color: #67e8f9;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 2px;
+}
+
+.assessment-hero h2 {
+  margin: 0;
+  color: #f8fafc;
+  font-size: clamp(22px, 3vw, 30px);
+  font-weight: 750;
+  letter-spacing: -0.8px;
+}
+
+.assessment-hero__top p {
+  max-width: 650px;
+  margin: 9px 0 0;
+  color: #b8c9d8;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.assessment-hero__export {
+  flex-shrink: 0;
+}
+
+.assessment-hero__details {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 23px;
+  padding-top: 17px;
+  border-top: 1px solid rgba(203, 213, 225, 0.17);
+}
+
+.assessment-hero__location,
+.assessment-hero__status,
+.assessment-hero__waterbody {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 6px 11px;
+  border-radius: 7px;
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.assessment-hero__location {
+  color: #e2e8f0;
+  background: rgba(255, 255, 255, 0.08);
+  font-variant-numeric: tabular-nums;
+}
+
+.assessment-hero__status.is-land {
+  color: #a7f3d0;
+  background: rgba(16, 185, 129, 0.13);
+}
+
+.assessment-hero__status.is-water {
+  color: #bae6fd;
+  background: rgba(14, 165, 233, 0.16);
+}
+
+.assessment-hero__status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.assessment-hero__waterbody {
+  color: #bae6fd;
+  background: rgba(14, 165, 233, 0.1);
+}
+
+@media (max-width: 600px) {
+  .assessment-hero {
+    padding: 19px;
+  }
+
+  .assessment-hero__top {
+    flex-direction: column;
+  }
+
+  .assessment-hero__export {
+    width: 100%;
+  }
+}
+
+/* HYDROAI ASSESSMENT METRICS */
+
+.assessment-metrics {
+  margin: 20px 0;
+  padding: 21px;
+  border: 1px solid #dce6ed;
+  border-radius: 14px;
+  background: #f7fafc;
+}
+
+.assessment-metrics__heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 17px;
+}
+
+.assessment-metrics__heading > div > span {
+  color: #07849a;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 1.6px;
+}
+
+.assessment-metrics__heading h3 {
+  margin: 5px 0 0;
+  color: #10283c;
+  font-size: 19px;
+}
+
+.assessment-metrics__tag {
+  padding: 6px 10px;
+  border-radius: 20px;
+  color: #475569;
+  background: #e8eef3;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.assessment-metrics__grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 11px;
+}
+
+.assessment-metric {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-width: 0;
+  min-height: 125px;
+  padding: 15px;
+  border: 1px solid #e1e8ee;
+  border-radius: 10px;
+  background: #fff;
+}
+
+.assessment-metric--highlight {
+  border-color: #b5e4e9;
+  background: linear-gradient(145deg, #e8f8fa, #fff);
+}
+
+.assessment-metric__label {
+  color: #526477;
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1.4;
+}
+
+.assessment-metric__value {
+  display: block;
+  margin: 13px 0 8px;
+  color: #102c43;
+  font-size: clamp(19px, 2.2vw, 27px);
+  font-weight: 800;
+  letter-spacing: -0.7px;
+  overflow-wrap: anywhere;
+}
+
+.assessment-metric--highlight .assessment-metric__value {
+  color: #087e91;
+}
+
+.assessment-metric__note {
+  color: #718096;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.assessment-cost {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  margin-top: 12px;
+  padding: 17px;
+  border: 1px solid #c5d9e7;
+  border-radius: 10px;
+  background: #edf5fa;
+}
+
+.assessment-cost__icon {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 43px;
+  height: 43px;
+  border-radius: 10px;
+  color: #087e91;
+  background: #d7edf1;
+}
+
+.assessment-cost__details {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.assessment-cost__details > span {
+  color: #526477;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 1px;
+}
+
+.assessment-cost__details strong {
+  color: #102c43;
+  font-size: clamp(18px, 2.5vw, 25px);
+  overflow-wrap: anywhere;
+}
+
+.assessment-cost__details small {
+  color: #64748b;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.assessment-open-water {
+  display: flex;
+  align-items: flex-start;
+  gap: 15px;
+  margin: 20px 0;
+  padding: 20px;
+  border: 1px solid #7dd3fc;
+  border-radius: 12px;
+  background: #eff9ff;
+}
+
+.assessment-open-water__icon {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 45px;
+  height: 45px;
+  border-radius: 10px;
+  color: #0369a1;
+  background: #dbeefe;
+}
+
+.assessment-open-water span {
+  color: #0369a1;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 1.2px;
+}
+
+.assessment-open-water h3 {
+  margin: 5px 0;
+  color: #0c3b5c;
+  font-size: 17px;
+}
+
+.assessment-open-water p {
+  margin: 0;
+  color: #36566c;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+@media (max-width: 850px) {
+  .assessment-metrics__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 480px) {
+  .assessment-metrics {
+    padding: 14px;
+  }
+
+  .assessment-metrics__heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .assessment-metrics__grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .assessment-metric {
+    min-height: 115px;
+    padding: 11px;
+  }
+
+  .assessment-cost {
+    align-items: flex-start;
+    padding: 13px;
+  }
+}
+
+/* HYDROAI GROUND ENGINEERING PANEL */
+
+.ground-engineering {
+  margin: 20px 0;
+  padding: 22px;
+  border: 1px solid #dce5ec;
+  border-radius: 14px;
+  background: #ffffff;
+}
+
+.ground-engineering__header {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  margin-bottom: 20px;
+}
+
+.ground-engineering__icon {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  color: #0e7490;
+  background: #e0f2f5;
+}
+
+.ground-engineering__header > div:last-child > span,
+.ground-engineering__recommendation > div:first-child > span {
+  color: #0e8799;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 1.5px;
+}
+
+.ground-engineering__header h3 {
+  margin: 5px 0;
+  color: #102c43;
+  font-size: 19px;
+}
+
+.ground-engineering__header p {
+  margin: 0;
+  color: #64748b;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.ground-engineering__grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.ground-engineering__card {
+  position: relative;
+  min-width: 0;
+  padding: 17px;
+  border: 1px solid #e2e8f0;
+  border-radius: 11px;
+  background: #f8fafc;
+}
+
+.ground-engineering__number {
+  display: block;
+  margin-bottom: 17px;
+  color: #0e8799;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.ground-engineering__label {
+  display: block;
+  color: #64748b;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.8px;
+  line-height: 1.5;
+}
+
+.ground-engineering__card h4 {
+  margin: 9px 0;
+  color: #17364d;
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+.ground-engineering__card p {
+  margin: 0;
+  color: #526477;
+  font-size: 11px;
+  line-height: 1.65;
+}
+
+.ground-engineering__recommendation {
+  margin-top: 14px;
+  padding: 19px;
+  border: 1px solid #c8dfe8;
+  border-radius: 11px;
+  background: #eff7fa;
+}
+
+.ground-engineering__recommendation h4 {
+  margin: 5px 0 14px;
+  color: #12334b;
+  font-size: 16px;
+}
+
+.ground-engineering__methods {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ground-engineering__methods span {
+  padding: 8px 12px;
+  border: 1px solid #c6e2e8;
+  border-radius: 7px;
+  color: #075b70;
+  background: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.ground-engineering__recommendation > p {
+  margin: 13px 0 0;
+  color: #526477;
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.ground-engineering__disclaimer {
+  margin-top: 13px;
+  padding: 11px 13px;
+  border-left: 3px solid #d69b38;
+  border-radius: 4px;
+  color: #79551c;
+  background: #fff9eb;
+  font-size: 10px;
+  line-height: 1.6;
+}
+
+@media (max-width: 750px) {
+  .ground-engineering__grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 480px) {
+  .ground-engineering {
+    padding: 15px;
+  }
+
+  .ground-engineering__card {
+    padding: 14px;
+  }
+}
+/* HYDROAI GEOLOGICAL SUBSURFACE PROFILE */
+
+.geology-panel {
+  margin: 22px 0;
+  padding: 23px;
+  border: 1px solid #d6e1e9;
+  border-radius: 15px;
+  background: #fff;
+  box-shadow: 0 5px 18px rgba(15, 41, 61, 0.045);
+}
+
+.geology-panel__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 15px;
+  margin-bottom: 23px;
+}
+
+.geology-panel__heading {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+}
+
+.geology-panel__icon {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 49px;
+  height: 49px;
+  border-radius: 12px;
+  background: #e9f1f5;
+  font-size: 23px;
+}
+
+.geology-panel__eyebrow {
+  color: #0e8799;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 1.5px;
+}
+
+.geology-panel__header h3 {
+  margin: 5px 0;
+  color: #102c43;
+  font-size: 20px;
+}
+
+.geology-panel__header p {
+  margin: 0;
+  color: #64748b;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.geology-panel__badge {
+  flex-shrink: 0;
+  padding: 7px 11px;
+  border: 1px solid #d9e5ec;
+  border-radius: 20px;
+  color: #526477;
+  background: #f5f8fa;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.geology-panel__body {
+  display: grid;
+  grid-template-columns: minmax(170px, 0.75fr) minmax(0, 1.7fr);
+  gap: 20px;
+  align-items: stretch;
+}
+
+.geology-panel__visual-label,
+.geology-layer-list__heading {
+  margin-bottom: 12px;
+  color: #64748b;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1px;
+}
+
+.geology-column {
+  display: flex;
+  flex-direction: column;
+  min-height: 280px;
+  overflow: hidden;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  background: #e2e8f0;
+}
+
+.geology-column__layer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 12px 5px;
+  text-align: center;
+  border-bottom: 3px solid rgba(255,255,255,.8);
+}
+
+.geology-column__layer strong {
+  font-size: 10px;
+  letter-spacing: .5px;
+}
+
+.geology-column__layer > span:last-child {
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.geology-column__index {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: rgba(255,255,255,.55);
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.geology-layer--surface {
+  color: #854d0e;
+  background: linear-gradient(135deg, #fef3c7, #e9c78b);
+  border-left: 4px solid #b7791f;
+}
+
+.geology-layer--aquifer {
+  color: #075985;
+  background: linear-gradient(135deg, #dbeafe, #a5d5e8);
+  border-left: 4px solid #0284c7;
+}
+
+.geology-layer--rock {
+  color: #334155;
+  background: #dbe2e8;
+  border-left: 4px solid #64748b;
+}
+
+.geology-layer--deep {
+  color: #5b21b6;
+  background: #ede9fe;
+  border-left: 4px solid #7c3aed;
+}
+
+.geology-layer--reference {
+  color: #92400e;
+  background: #ffedd5;
+  border-left: 4px solid #b45309;
+}
+
+.geology-layer--reference-dark {
+  color: #334155;
+  background: #cbd5e1;
+  border-left: 4px solid #475569;
+}
+
+.geology-panel__scale-note {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 9px;
+  color: #94a3b8;
+  font-size: 9px;
+}
+
+.geology-layer-list {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.geology-layer-list__heading {
+  margin-bottom: 1px;
+}
+
+.geology-layer-card {
+  padding: 15px;
+  border: 1px solid #e2e8f0;
+  border-left: 4px solid #94a3b8;
+  border-radius: 9px;
+  background: #fbfdfe;
+}
+
+.geology-layer-card__top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.geology-layer-card__number {
+  color: #0e8799;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 1px;
+}
+
+.geology-layer-card h4 {
+  margin: 4px 0 0;
+  color: #16364d;
+  font-size: 15px;
+}
+
+.geology-layer-card__depth {
+  flex-shrink: 0;
+  padding: 5px 8px;
+  border-radius: 5px;
+  color: #475569;
+  background: #edf2f6;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.geology-layer-card__field {
+  margin-top: 12px;
+}
+
+.geology-layer-card__field span {
+  color: #8492a3;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: .8px;
+}
+
+.geology-layer-card__field p,
+.geology-layer-card__relevance p {
+  margin: 4px 0 0;
+  color: #526477;
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.geology-layer-card__relevance {
+  margin-top: 12px;
+  padding: 10px;
+  border-radius: 7px;
+  background: #edf5f8;
+}
+
+.geology-layer-card__relevance strong {
+  color: #0c6277;
+  font-size: 10px;
+}
+
+.geology-reference {
+  margin-top: 18px;
+  padding: 14px;
+  border: 1px solid #dce5ec;
+  border-radius: 10px;
+  background: #f8fafc;
+}
+
+.geology-reference summary {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  cursor: pointer;
+  color: #334e63;
+  font-size: 12px;
+  font-weight: 750;
+}
+
+.geology-reference summary span {
+  color: #64748b;
+  font-size: 10px;
+}
+
+.geology-reference__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.geology-reference__item {
+  padding: 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.geology-reference__item h4 {
+  margin: 0 0 5px;
+  color: #16364d;
+  font-size: 12px;
+}
+
+.geology-reference__item span {
+  color: #0e8799;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.geology-reference__item p {
+  color: #64748b;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.geology-reference__notice {
+  margin: 12px 0 0;
+  color: #64748b;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.geology-panel__disclaimer {
+  margin-top: 17px;
+  padding: 12px 14px;
+  border-left: 3px solid #d69b38;
+  border-radius: 5px;
+  background: #fff9eb;
+}
+
+.geology-panel__disclaimer strong {
+  color: #8a5a12;
+  font-size: 10px;
+}
+
+.geology-panel__disclaimer p {
+  margin: 5px 0 0;
+  color: #79551c;
+  font-size: 10px;
+  line-height: 1.6;
+}
+
+@media (max-width: 650px) {
+  .geology-panel {
+    padding: 15px;
+  }
+
+  .geology-panel__header {
+    flex-direction: column;
+  }
+
+  .geology-panel__body {
+    grid-template-columns: 1fr;
+  }
+
+  .geology-column {
+    min-height: 220px;
+  }
+
+  .geology-reference__grid {
+    grid-template-columns: 1fr;
+  }
+}
+/* HYDROAI GEOPHYSICAL INTELLIGENCE */
+
+.ves-intelligence {
+  margin: 22px 0;
+  padding: 22px;
+  border: 1px solid #d7e2eb;
+  border-radius: 15px;
+  background: #fff;
+  color: #17364d;
+}
+
+.ves-intelligence__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 15px;
+  margin-bottom: 20px;
+}
+
+.ves-intelligence__heading {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+}
+
+.ves-intelligence__icon {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  color: #a5f3fc;
+  background: #123b52;
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 1px;
+}
+
+.ves-intelligence__eyebrow,
+.ves-section-heading > div > span {
+  color: #0e8799;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 1.4px;
+}
+
+.ves-intelligence__heading h3 {
+  margin: 5px 0;
+  color: #102c43;
+  font-size: 19px;
+}
+
+.ves-intelligence__heading p {
+  margin: 0;
+  color: #64748b;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.ves-intelligence__badge {
+  padding: 7px 10px;
+  border: 1px solid #c5e5eb;
+  border-radius: 6px;
+  color: #087e91;
+  background: #effbfc;
+  font-size: 9px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.ves-intelligence__indicators {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 21px;
+}
+
+.ves-indicator {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 100px;
+  padding: 13px;
+  border: 1px solid #e0e8ef;
+  border-radius: 9px;
+  background: #f7fafc;
+}
+
+.ves-indicator > span {
+  color: #64748b;
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 1.5;
+}
+
+.ves-indicator strong {
+  margin: 10px 0 4px;
+  color: #123b52;
+  font-size: 22px;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.ves-indicator small {
+  color: #8291a0;
+  font-size: 9px;
+  line-height: 1.4;
+}
+
+.ves-plot-section,
+.ves-layer-section {
+  margin-top: 20px;
+}
+
+.ves-section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 13px;
+}
+
+.ves-section-heading h4 {
+  margin: 5px 0 0;
+  color: #17364d;
+  font-size: 16px;
+}
+
+.ves-section-heading__unit,
+.ves-layer-count {
+  color: #64748b;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.ves-profile-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 175px;
+  gap: 15px;
+  align-items: center;
+  padding: 14px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #fbfdff;
+}
+
+.ves-profile-visual {
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.ves-profile-svg {
+  display: block;
+  width: 100%;
+  min-width: 390px;
+}
+
+.ves-resistivity-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 13px;
+  border-left: 1px solid #e2e8f0;
+}
+
+.ves-resistivity-legend > strong {
+  margin-bottom: 3px;
+  color: #17364d;
+  font-size: 11px;
+}
+
+.ves-legend-item {
+  display: grid;
+  grid-template-columns: 10px 1fr;
+  gap: 3px 7px;
+  align-items: center;
+  color: #475569;
+  font-size: 10px;
+}
+
+.ves-legend-swatch {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+}
+
+.ves-legend-item small {
+  grid-column: 2;
+  color: #94a3b8;
+  font-size: 9px;
+}
+
+.ves-resistivity-legend > p {
+  margin: 5px 0 0;
+  color: #718096;
+  font-size: 9px;
+  line-height: 1.5;
+}
+
+.ves-table-wrapper {
+  overflow-x: auto;
+  border: 1px solid #e2e8f0;
+  border-radius: 9px;
+}
+
+.ves-layer-table {
+  width: 100%;
+  min-width: 570px;
+  border-collapse: collapse;
+  font-size: 11px;
+  text-align: left;
+}
+
+.ves-layer-table th {
+  padding: 12px 10px;
+  color: #526477;
+  background: #f1f5f9;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  white-space: nowrap;
+}
+
+.ves-layer-table td {
+  padding: 12px 10px;
+  border-top: 1px solid #e8edf2;
+  color: #475569;
+  line-height: 1.5;
+  vertical-align: top;
+}
+
+.ves-layer-table td strong {
+  color: #17364d;
+}
+
+.ves-layer-number {
+  display: inline-grid;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  border-radius: 6px;
+  color: #087e91;
+  background: #e4f5f7;
+  font-weight: 800;
+}
+
+.ves-resistivity-value {
+  font-weight: 750;
+  color: #123b52 !important;
+  white-space: nowrap;
+}
+
+.ves-anomaly {
+  display: block;
+  margin-top: 5px;
+  color: #a16207;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.ves-inversion-summary {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-top: 17px;
+  padding: 15px;
+  border: 1px solid #c8e3eb;
+  border-radius: 9px;
+  background: #eff8fb;
+}
+
+.ves-inversion-summary__icon {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  border-radius: 50%;
+  color: white;
+  background: #087e91;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.ves-inversion-summary strong {
+  color: #123b52;
+  font-size: 12px;
+}
+
+.ves-inversion-summary p {
+  margin: 5px 0 0;
+  color: #526477;
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.ves-scientific-notice {
+  margin-top: 14px;
+  padding: 14px 16px;
+  border-left: 3px solid #d69b38;
+  border-radius: 5px;
+  background: #fff9eb;
+}
+
+.ves-scientific-notice strong {
+  color: #79551c;
+  font-size: 11px;
+}
+
+.ves-scientific-notice p {
+  margin: 6px 0 0;
+  color: #795f35;
+  font-size: 10px;
+  line-height: 1.7;
+}
+
+@media (max-width: 760px) {
+  .ves-intelligence__indicators {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ves-profile-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .ves-resistivity-legend {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    border-left: 0;
+    border-top: 1px solid #e2e8f0;
+    padding: 13px 0 0;
+  }
+
+  .ves-resistivity-legend > strong,
+  .ves-resistivity-legend > p {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 480px) {
+  .ves-intelligence {
+    padding: 14px;
+  }
+
+  .ves-intelligence__header {
+    flex-direction: column;
+  }
+
+  .ves-intelligence__heading h3 {
+    font-size: 16px;
+  }
+
+  .ves-indicator {
+    padding: 10px;
+  }
+
+  .ves-indicator strong {
+    font-size: 19px;
+  }
+}
+
+/* ASSESSMENT RECOMMENDED ACTION */
+
+.assessment-recommendation {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  margin: 24px 0;
+  padding: 22px;
+  border: 1px solid #b9dce5;
+  border-radius: 13px;
+  background: linear-gradient(120deg, #eff9fb, #f8fbfd);
+}
+
+.assessment-recommendation__icon {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 11px;
+  color: #087e91;
+  background: #d9f0f3;
+}
+
+.assessment-recommendation__content {
+  min-width: 0;
+}
+
+.assessment-recommendation__eyebrow {
+  color: #087e91;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 1.3px;
+}
+
+.assessment-recommendation__content h3 {
+  margin: 6px 0 8px;
+  color: #123b52;
+  font-size: 17px;
+}
+
+.assessment-recommendation__content p {
+  margin: 0;
+  color: #243f53;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.assessment-recommendation__note {
+  display: block;
+  margin-top: 11px;
+  color: #647b8c;
+  font-size: 10px;
+  line-height: 1.6;
+}
+
+@media (max-width: 480px) {
+  .assessment-recommendation {
+    padding: 15px;
+    gap: 11px;
+  }
+}
+
+/* HYDROAI APPLICATION SHELL */
+
+#root > div {
+  width: 100%;
+  min-height: 100vh;
+}
+
+#root > div > aside {
+  background: #f4f7fa !important;
+  border-right: 1px solid #dce5ec !important;
+  padding: 20px !important;
+  gap: 16px !important;
+  scrollbar-width: thin;
+  scrollbar-color: #b8c9d5 transparent;
+}
+
+#root > div > aside > header {
+  padding: 4px 0 17px !important;
+  border-bottom: 1px solid #dce5ec !important;
+}
+
+#root > div > aside > header > div {
+  gap: 11px !important;
+}
+
+#root > div > aside > header svg {
+  width: 37px;
+  height: 37px;
+  padding: 8px;
+  color: #a5f3fc !important;
+  background: #123b52;
+  border-radius: 11px;
+}
+
+#root > div > aside > header h1 {
+  color: #102c43 !important;
+  font-family: 'Manrope', sans-serif !important;
+  font-size: 19px !important;
+  font-weight: 800 !important;
+  letter-spacing: -0.6px;
+  margin: 0 !important;
+}
+
+#root > div > aside > header p {
+  margin-top: 9px !important;
+  color: #64788a !important;
+  font-size: 11px !important;
+  line-height: 1.65 !important;
+}
+
+/* PRIMARY NAVIGATION */
+
+.portal-nav {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px !important;
+  padding: 5px;
+  border: 1px solid #dce5ec;
+  border-radius: 11px;
+  background: #eaf0f5;
+}
+
+.portal-nav button {
+  min-height: 39px;
+  padding: 9px 10px !important;
+  border: 1px solid transparent !important;
+  border-radius: 8px !important;
+  background: transparent !important;
+  color: #52677a !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  transition: background 160ms ease, color 160ms ease, box-shadow 160ms ease;
+}
+
+.portal-nav button:hover {
+  color: #123b52 !important;
+  background: #ffffff !important;
+}
+
+.portal-nav button.portal-nav-active {
+  color: #ffffff !important;
+  background: #123b52 !important;
+  border-color: #123b52 !important;
+  box-shadow: 0 2px 5px rgba(16, 44, 67, 0.16);
+}
+
+/* MAP WORKSPACE */
+
+#root > div > main {
+  background: #dce6ed;
+}
+
+.leaflet-container {
+  background: #e5edf2;
+}
+
+.leaflet-control-layers,
+.leaflet-bar {
+  border: 1px solid #d5e0e8 !important;
+  border-radius: 9px !important;
+  box-shadow: 0 3px 14px rgba(15, 39, 58, 0.13) !important;
+  overflow: hidden;
+}
+
+.leaflet-control-layers-toggle {
+  width: 36px !important;
+  height: 36px !important;
+}
+
+.leaflet-control-zoom a {
+  color: #123b52 !important;
+}
+
+.leaflet-popup-content-wrapper {
+  border-radius: 10px !important;
+}
+
+.leaflet-popup-content {
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+/* RESPONSIVE APPLICATION SHELL */
+
+@media (min-width: 768px) {
+  #root > div > aside {
+    flex: 0 0 475px;
+    max-width: 475px;
+  }
+
+  #root > div > main {
+    min-width: 0;
+  }
+}
+
+@media (max-width: 767px) {
+  #root > div > aside {
+    padding: 14px !important;
+  }
+
+  .portal-nav {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+/* MAP WORKSPACE OVERLAY */
+.map-workspace-overlay {
+  position: absolute;
+  left: 20px;
+  bottom: 20px;
+  z-index: 1000;
+  width: min(340px, calc(100% - 40px));
+  padding: 15px 17px;
+  background: rgba(10, 31, 48, 0.94);
+  color: #fff;
+  border: 1px solid rgba(148, 190, 207, 0.24);
+  border-radius: 13px;
+  box-shadow: 0 10px 35px rgba(7, 24, 39, 0.28);
+  backdrop-filter: blur(14px);
+}
+
+.map-workspace-overlay__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.map-workspace-overlay__indicator,
+.map-workspace-overlay__mode {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.65px;
+}
+
+.map-workspace-overlay__indicator {
+  color: #75e0c1;
+}
+
+.map-workspace-overlay__indicator span {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #42d6a4;
+  box-shadow: 0 0 10px rgba(66, 214, 164, 0.7);
+}
+
+.map-workspace-overlay__mode {
+  color: #b7c9d7;
+  letter-spacing: 0;
+  font-weight: 600;
+}
+
+.map-workspace-overlay__coordinates {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.map-workspace-overlay__coordinates > div {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.map-workspace-overlay__label {
+  color: #8ca6b9;
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 1px;
+}
+
+.map-workspace-overlay__coordinates strong {
+  color: #fff;
+  font-family: 'Manrope', sans-serif;
+  font-size: 17px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.map-workspace-overlay p {
+  margin: 13px 0 0;
+  padding-top: 11px;
+  border-top: 1px solid rgba(185, 211, 225, 0.15);
+  color: #b6c8d5;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+@media (max-width: 767px) {
+  .map-workspace-overlay {
+    left: 12px;
+    bottom: 12px;
+    width: min(320px, calc(100% - 24px));
+    padding: 12px;
+  }
+
+  .map-workspace-overlay__coordinates strong {
+    font-size: 15px;
+  }
+}
+/* SITE ASSESSMENT WORKSPACE */
+
+.site-workspace {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.site-workspace__heading {
+  padding: 5px 0 2px;
+}
+
+.site-workspace__eyebrow {
+  color: #0e8799;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 1.4px;
+}
+
+.site-workspace__heading h2 {
+  margin: 7px 0 5px;
+  color: #102c43;
+  font-family: Manrope, sans-serif;
+  font-size: 23px;
+  font-weight: 800;
+  letter-spacing: -.8px;
+}
+
+.site-workspace__heading p {
+  margin: 0;
+  color: #718397;
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.site-search,
+.site-assessment-form {
+  padding: 17px;
+  border: 1px solid #dce5ec;
+  border-radius: 13px;
+  background: #fff;
+  box-shadow: 0 3px 12px rgba(16, 44, 67, .035);
+}
+
+.site-search__row {
+  display: flex;
+  gap: 8px;
+  margin-top: 9px;
+}
+
+.site-workspace__label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 8px;
+  color: #536b7d;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: .75px;
+}
+
+.site-workspace__input {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  padding: 10px 12px;
+  border: 1px solid #d7e1e9;
+  border-radius: 8px;
+  outline: none;
+  background: #fbfdfe;
+  color: #19364c;
+  font-size: 12px;
+  transition: border-color .18s, box-shadow .18s;
+}
+
+.site-workspace__input:focus {
+  border-color: #168da0;
+  box-shadow: 0 0 0 3px rgba(22, 141, 160, .1);
+}
+
+.site-search__button {
+  min-width: 72px;
+  padding: 0 15px;
+  border: 0;
+  border-radius: 8px;
+  background: #123b52;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.site-search__button:disabled {
+  opacity: .6;
+  cursor: wait;
+}
+
+.site-search__result {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 10px;
+  color: #087e91;
+  font-size: 11px;
+}
+
+.site-form-section {
+  padding: 4px 0 18px;
+  margin-bottom: 17px;
+  border-bottom: 1px solid #edf1f4;
+}
+
+.site-form-section__heading {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin-bottom: 17px;
+}
+
+.site-form-section__icon {
+  display: grid;
+  place-items: center;
+  width: 37px;
+  height: 37px;
+  flex: 0 0 37px;
+  border: 1px solid #d9edf0;
+  border-radius: 10px;
+  background: #eff8f9;
+  color: #087e91;
+}
+
+.site-form-section__heading h3 {
+  margin: 0 0 3px;
+  color: #19364c;
+  font-family: Manrope, sans-serif;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.site-form-section__heading p {
+  margin: 0;
+  color: #8292a0;
+  font-size: 10px;
+}
+
+.site-coordinate-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 11px;
+}
+
+.site-coordinate-hint {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 11px;
+  color: #728596;
+  font-size: 10px;
+}
+
+.site-coordinate-hint__dot {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 7px;
+  border-radius: 50%;
+  background: #0eaa8b;
+}
+
+.site-workspace__select {
+  cursor: pointer;
+}
+
+.site-workspace__note {
+  margin: 10px 0 0;
+  padding: 10px 11px;
+  border-left: 3px solid #7ab9c2;
+  border-radius: 0 6px 6px 0;
+  background: #f2f8f9;
+  color: #637b89;
+  font-size: 10px;
+  line-height: 1.6;
+}
+
+.site-workspace__optional {
+  margin-left: auto;
+  color: #8797a5;
+  font-size: 8px;
+}
+
+.site-file-upload {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+  padding: 13px;
+  border: 1px dashed #a9c1cf;
+  border-radius: 9px;
+  background: #f7fafc;
+  color: #168296;
+  cursor: pointer;
+}
+
+.site-file-upload > span:nth-child(2) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  gap: 4px;
+}
+
+.site-file-upload strong {
+  overflow: hidden;
+  color: #29475d;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.site-file-upload small {
+  color: #8293a1;
+  font-size: 9px;
+}
+
+.site-file-upload__action {
+  color: #087e91;
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.site-file-upload:hover {
+  border-color: #168da0;
+  background: #f0f8fa;
+}
+
+.site-ves-preview {
+  margin-top: 13px;
+}
+
+.site-analysis-button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 65px;
+  padding: 13px 16px;
+  border: 0;
+  border-radius: 10px;
+  background: linear-gradient(120deg, #102f47, #087e91);
+  color: #fff;
+  text-align: left;
+  box-shadow: 0 5px 14px rgba(8, 91, 112, .18);
+  transition: transform .18s, box-shadow .18s;
+}
+
+.site-analysis-button:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 19px rgba(8, 91, 112, .25);
+}
+
+.site-analysis-button:disabled {
+  opacity: .65;
+  cursor: wait;
+}
+
+.site-analysis-button > span:first-child {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .55px;
+}
+
+.site-analysis-button small {
+  color: #c5e1e7;
+  font-size: 9px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+.site-analysis-button__arrow {
+  font-size: 23px;
+}
+
+@media (max-width: 767px) {
+  .site-workspace__heading h2 {
+    font-size: 21px;
+  }
+
+  .site-search,
+  .site-assessment-form {
+    padding: 14px;
+  }
+}

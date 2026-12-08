@@ -1,287 +1,324 @@
+#!/usr/bin/env python3
+"""Safely import borehole observations from CSV into HydroAI/PostGIS.
+
+The importer is additive: it never truncates or updates existing borehole rows.
+Rows with invalid values are skipped and reported. Unknown outcomes remain NULL.
+"""
+
+from __future__ import annotations
 
 import argparse
 import csv
+import math
 import os
+import sys
 from datetime import datetime, timezone
-from typing import Optional
+from typing import Any, Optional
 
 import psycopg2
-from psycopg2.extras import execute_batch
+from psycopg2 import sql
 
-from db_config import DB_DSN
+try:
+    from db_config import DB_DSN
+except ImportError:
+    DB_DSN = (
+        os.getenv("HYDROAI_DB_DSN")
+        or os.getenv("DATABASE_URL")
+        or "dbname=hydroai user=postgres password=postgres host=localhost port=5432"
+    )
+
+ALIASES = {
+    "latitude": ("latitude", "lat"),
+    "longitude": ("longitude", "lon", "lng", "long"),
+    "site_code": ("site_code", "code", "borehole_id", "well_id"),
+    "area_name": ("area_name", "area", "location", "locality"),
+    "total_depth_m": ("total_depth_m", "depth_m", "total_depth", "depth"),
+    "yield_m3_hr": ("yield_m3_hr", "yield", "yield_m3h", "discharge_m3_hr"),
+    "is_successful": ("is_successful", "successful", "success", "outcome"),
+    "high_fluoride": ("high_fluoride", "fluoride_flag", "high_fluoride_flag"),
+    "outcome_verified": ("outcome_verified", "verified", "is_verified"),
+    "source_name": ("source_name", "source", "data_source"),
+    "source_reference": ("source_reference", "source_ref", "reference", "record_url"),
+    "water_level_m": ("water_level_m", "water_level", "depth_to_water_m"),
+    "static_water_level_m": ("static_water_level_m", "static_water_level", "swl_m"),
+    "electrical_conductivity_us_cm": ("electrical_conductivity_us_cm", "ec_us_cm", "ec"),
+    "total_dissolved_solids_mg_l": ("total_dissolved_solids_mg_l", "tds_mg_l", "tds"),
+    "slope_deg": ("slope_deg", "slope", "slope_degrees"),
+    "nearest_fault_m": ("nearest_fault_m", "fault_distance_m", "distance_to_fault_m"),
+    "recorded_at": ("recorded_at", "date_recorded", "observation_date"),
+    "lithology_summary": ("lithology_summary", "lithology", "geology_summary", "rock_description"),
+}
+
+TRUE_VALUES = {"1", "true", "t", "yes", "y", "successful", "success"}
+FALSE_VALUES = {"0", "false", "f", "no", "n", "unsuccessful", "failed", "failure"}
+NULL_VALUES = {"", "na", "n/a", "null", "none", "unknown", "not recorded", "-"}
 
 
-NULL_VALUES = {"", "na", "n/a", "null", "none", "-", "unknown"}
+def normalize_row(row: dict[str, Any]) -> dict[str, str]:
+    normalized = {
+        str(key).strip().lower().replace(" ", "_"): ("" if value is None else str(value).strip())
+        for key, value in row.items()
+        if key is not None
+    }
+    result: dict[str, str] = {}
+    for target, names in ALIASES.items():
+        for name in names:
+            value = normalized.get(name)
+            if value is not None:
+                result[target] = value
+                break
+    return result
 
 
-def parse_float(value: Optional[str]) -> Optional[float]:
-    if value is None:
+def is_blank(value: Optional[str]) -> bool:
+    return value is None or value.strip().lower() in NULL_VALUES
+
+
+def parse_float(value: Optional[str], field: str, *, minimum: Optional[float] = None,
+                maximum: Optional[float] = None) -> Optional[float]:
+    if is_blank(value):
         return None
-
-    cleaned = str(value).strip()
-
-    if cleaned.lower() in NULL_VALUES:
-        return None
-
-    number = float(cleaned)
-
-    if number != number or number in (float("inf"), float("-inf")):
-        raise ValueError(f"Invalid numeric value: {value}")
-
+    try:
+        number = float(str(value).replace(",", "").strip())
+    except (TypeError, ValueError):
+        raise ValueError(f"{field}: expected a number, received {value!r}")
+    if not math.isfinite(number):
+        raise ValueError(f"{field}: value must be finite")
+    if minimum is not None and number < minimum:
+        raise ValueError(f"{field}: must be at least {minimum}")
+    if maximum is not None and number > maximum:
+        raise ValueError(f"{field}: must be at most {maximum}")
     return number
 
 
-def parse_bool(value: Optional[str]) -> Optional[bool]:
-    if value is None:
-        return None
-
-    cleaned = str(value).strip().lower()
-
-    if cleaned in {"1", "true", "t", "yes", "y", "successful", "positive"}:
+def parse_bool(value: Optional[str], field: str, *, default: Optional[bool] = None) -> Optional[bool]:
+    if is_blank(value):
+        return default
+    token = str(value).strip().lower()
+    if token in TRUE_VALUES:
         return True
-
-    if cleaned in {"0", "false", "f", "no", "n", "failed", "negative"}:
+    if token in FALSE_VALUES:
         return False
+    raise ValueError(f"{field}: expected true/false, yes/no, 1/0 or blank; received {value!r}")
 
-    if cleaned in NULL_VALUES:
+
+def parse_datetime(value: Optional[str]) -> Optional[datetime]:
+    if is_blank(value):
         return None
-
-    raise ValueError(f"Unrecognized boolean value: {value}")
-
-
-def parse_datetime(value: Optional[str]):
-    if value is None or str(value).strip().lower() in NULL_VALUES:
-        return None
-
-    cleaned = str(value).strip()
-
+    raw = str(value).strip()
+    if raw.endswith("Z"):
+        raw = raw[:-1] + "+00:00"
     try:
-        parsed = datetime.fromisoformat(cleaned.replace("Z", "+00:00"))
-    except ValueError as exc:
-        raise ValueError(f"Invalid recorded_at date: {value}") from exc
-
+        parsed = datetime.fromisoformat(raw)
+    except ValueError:
+        raise ValueError(f"recorded_at: expected ISO date/time, received {value!r}")
     if parsed.tzinfo is None:
         parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)
 
-    return parsed
 
+def parse_record(row: dict[str, str], row_number: int) -> dict[str, Any]:
+    latitude = parse_float(row.get("latitude"), "latitude", minimum=-90, maximum=90)
+    longitude = parse_float(row.get("longitude"), "longitude", minimum=-180, maximum=180)
+    if latitude is None or longitude is None:
+        raise ValueError("latitude and longitude are required")
 
-def normalize_row(raw_row: dict) -> dict:
+    site_code = row.get("site_code", "").strip() or None
+    source_reference = row.get("source_reference", "").strip() or None
+    if site_code:
+        site_code = site_code[:120]
+
+    successful = parse_bool(row.get("is_successful"), "is_successful", default=None)
+    verified = parse_bool(row.get("outcome_verified"), "outcome_verified", default=False)
+    source_name = row.get("source_name", "").strip() or None
+    if verified and successful is None:
+        raise ValueError("outcome_verified cannot be true when is_successful is unknown")
+    if verified and (not source_name or not source_reference):
+        raise ValueError("verified outcomes require both source_name and source_reference")
+
+    depth = parse_float(row.get("total_depth_m"), "total_depth_m", minimum=0, maximum=2000)
+    yield_rate = parse_float(row.get("yield_m3_hr"), "yield_m3_hr", minimum=0, maximum=1000)
+    water_level = parse_float(row.get("water_level_m"), "water_level_m", minimum=0, maximum=2000)
+    static_level = parse_float(row.get("static_water_level_m"), "static_water_level_m", minimum=0, maximum=2000)
+    ec = parse_float(row.get("electrical_conductivity_us_cm"), "electrical_conductivity_us_cm", minimum=0, maximum=200000)
+    tds = parse_float(row.get("total_dissolved_solids_mg_l"), "total_dissolved_solids_mg_l", minimum=0, maximum=200000)
+    slope = parse_float(row.get("slope_deg"), "slope_deg", minimum=0, maximum=90)
+    fault_distance = parse_float(row.get("nearest_fault_m"), "nearest_fault_m", minimum=0, maximum=10000000)
+    fluoride = parse_bool(row.get("high_fluoride"), "high_fluoride", default=None)
+
+    if water_level is not None and depth is not None and water_level > depth:
+        raise ValueError("water_level_m cannot exceed total_depth_m")
+    if static_level is not None and depth is not None and static_level > depth:
+        raise ValueError("static_water_level_m cannot exceed total_depth_m")
+
     return {
-        (key or "").strip().lower(): (
-            value.strip() if isinstance(value, str) else value
-        )
-        for key, value in raw_row.items()
+        "row_number": row_number,
+        "latitude": latitude,
+        "longitude": longitude,
+        "site_code": site_code,
+        "area_name": row.get("area_name", "").strip() or None,
+        "total_depth_m": depth,
+        "yield_m3_hr": yield_rate,
+        "is_successful": successful,
+        "high_fluoride": fluoride,
+        "outcome_verified": bool(verified),
+        "source_name": source_name,
+        "source_reference": source_reference,
+        "water_level_m": water_level,
+        "static_water_level_m": static_level,
+        "electrical_conductivity_us_cm": ec,
+        "total_dissolved_solids_mg_l": tds,
+        "slope_deg": slope,
+        "nearest_fault_m": fault_distance,
+        "recorded_at": parse_datetime(row.get("recorded_at")),
+        "lithology_summary": row.get("lithology_summary", "").strip() or None,
     }
 
 
-def prepare_record(row: dict, line_num: int) -> tuple:
-    latitude = parse_float(row.get("latitude") or row.get("lat"))
-    longitude = parse_float(
-        row.get("longitude") or row.get("lon") or row.get("lng")
+def get_borehole_columns(cur) -> set[str]:
+    cur.execute(
+        """SELECT column_name FROM information_schema.columns
+           WHERE table_schema = current_schema() AND table_name = 'boreholes'"""
     )
+    columns = {record[0] for record in cur.fetchall()}
+    required = {"geom", "is_successful"}
+    missing = required - columns
+    if missing:
+        raise RuntimeError(
+            "The boreholes table is missing required columns: " + ", ".join(sorted(missing))
+        )
+    return columns
 
-    if latitude is None or longitude is None:
-        raise ValueError("Missing latitude or longitude")
 
-    if not -90 <= latitude <= 90:
-        raise ValueError(f"Latitude out of range: {latitude}")
+def already_exists(cur, record: dict[str, Any], columns: set[str]) -> bool:
+    site_code = record["site_code"]
+    source_reference = record["source_reference"]
+    if site_code:
+        checks = []
+        params: list[Any] = []
+        if "site_code" in columns:
+            checks.append("site_code = %s")
+            params.append(site_code)
+        if "code" in columns:
+            checks.append("code = %s")
+            params.append(site_code)
+        if checks:
+            cur.execute(
+                "SELECT 1 FROM boreholes WHERE " + " OR ".join(checks) + " LIMIT 1",
+                tuple(params),
+            )
+            if cur.fetchone():
+                return True
+    if source_reference and "source_reference" in columns:
+        cur.execute(
+            "SELECT 1 FROM boreholes WHERE source_reference = %s LIMIT 1",
+            (source_reference,),
+        )
+        if cur.fetchone():
+            return True
+    return False
 
-    if not -180 <= longitude <= 180:
-        raise ValueError(f"Longitude out of range: {longitude}")
 
-    depth = parse_float(row.get("total_depth_m") or row.get("depth_m"))
-    yield_value = parse_float(row.get("yield_m3_hr") or row.get("yield"))
+def insert_record(cur, record: dict[str, Any], columns: set[str]) -> None:
+    values: dict[str, Any] = {
+        "site_code": record["site_code"],
+        "code": record["site_code"],
+        "area_name": record["area_name"],
+        "total_depth_m": record["total_depth_m"],
+        "yield_m3_hr": record["yield_m3_hr"],
+        "is_successful": record["is_successful"],
+        "high_fluoride": record["high_fluoride"],
+        "outcome_verified": record["outcome_verified"],
+        "source_name": record["source_name"],
+        "source_reference": record["source_reference"],
+        "water_level_m": record["water_level_m"],
+        "static_water_level_m": record["static_water_level_m"],
+        "electrical_conductivity_us_cm": record["electrical_conductivity_us_cm"],
+        "total_dissolved_solids_mg_l": record["total_dissolved_solids_mg_l"],
+        "slope_deg": record["slope_deg"],
+        "nearest_fault_m": record["nearest_fault_m"],
+        "recorded_at": record["recorded_at"],
+        "lithology_summary": record["lithology_summary"],
+        "data_quality_status": "verified" if record["outcome_verified"] else "unverified",
+    }
+    insert_columns: list[str] = []
+    expressions = []
+    params: list[Any] = []
 
-    if depth is not None and not 0 < depth <= 2000:
-        raise ValueError(f"Implausible total depth: {depth} m")
+    # Geometry is created in WGS84; CSV coordinates are longitude/latitude.
+    insert_columns.append("geom")
+    expressions.append("ST_SetSRID(ST_MakePoint(%s, %s), 4326)")
+    params.extend([record["longitude"], record["latitude"]])
 
-    if yield_value is not None and not 0 <= yield_value <= 1000:
-        raise ValueError(f"Implausible yield: {yield_value} m3/hr")
+    for column, value in values.items():
+        if column in columns:
+            insert_columns.append(column)
+            expressions.append("%s")
+            params.append(value)
 
-    water_level = parse_float(row.get("water_level_m"))
-    static_water_level = parse_float(row.get("static_water_level_m"))
-    ec = parse_float(row.get("electrical_conductivity_us_cm"))
-    tds = parse_float(row.get("total_dissolved_solids_mg_l"))
+    if "imported_at" in columns:
+        insert_columns.append("imported_at")
+        expressions.append("CURRENT_TIMESTAMP")
 
-    for label, value in (
-        ("water_level_m", water_level),
-        ("static_water_level_m", static_water_level),
-        ("electrical_conductivity_us_cm", ec),
-        ("total_dissolved_solids_mg_l", tds),
-    ):
-        if value is not None and value < 0:
-            raise ValueError(f"{label} cannot be negative")
-
-    site_code = (
-        row.get("site_code") or f"IMPORT-ROW-{line_num}"
-    ).strip()[:80]
-
-    area_name = (
-        row.get("area_name") or row.get("area") or None
+    statement = sql.SQL("INSERT INTO boreholes ({}) VALUES ({})").format(
+        sql.SQL(", ").join(map(sql.Identifier, insert_columns)),
+        sql.SQL(", ").join(sql.SQL(item) for item in expressions),
     )
-
-    if area_name:
-        area_name = area_name[:100]
-
-    # Do not infer success from yield. The outcome must be supplied.
-    is_successful = parse_bool(
-        row.get("is_successful") or row.get("successful")
-    )
-
-    outcome_verified = parse_bool(row.get("outcome_verified"))
-    outcome_verified = bool(outcome_verified) if outcome_verified is not None else False
-
-    # A record cannot be considered verified if its outcome is unknown.
-    if is_successful is None:
-        outcome_verified = False
-
-    high_fluoride = parse_bool(
-        row.get("high_fluoride") or row.get("fluoride_flag")
-    )
-    high_fluoride = (
-        bool(high_fluoride) if high_fluoride is not None else False
-    )
-
-    source_name = (row.get("source_name") or "CSV import").strip()[:160]
-    source_reference = row.get("source_reference") or None
-
-    recorded_at = parse_datetime(row.get("recorded_at"))
-
-    quality_status = (
-        "verified"
-        if outcome_verified
-        else "unverified"
-    )
-
-    return (
-        site_code,
-        area_name,
-        longitude,
-        latitude,
-        depth,
-        yield_value,
-        is_successful,
-        high_fluoride,
-        outcome_verified,
-        source_name,
-        source_reference,
-        quality_status,
-        water_level,
-        static_water_level,
-        ec,
-        tds,
-        recorded_at,
-    )
+    cur.execute(statement, tuple(params))
 
 
-INSERT_SQL = """
-    INSERT INTO boreholes (
-        site_code,
-        area_name,
-        geom,
-        total_depth_m,
-        yield_m3_hr,
-        is_successful,
-        high_fluoride,
-        outcome_verified,
-        source_name,
-        source_reference,
-        data_quality_status,
-        water_level_m,
-        static_water_level_m,
-        electrical_conductivity_us_cm,
-        total_dissolved_solids_mg_l,
-        recorded_at
-    )
-    VALUES (
-        %s,
-        %s,
-        ST_SetSRID(ST_MakePoint(%s, %s), 4326),
-        %s, %s, %s, %s, %s, %s, %s, %s,
-        %s, %s, %s, %s, %s
-    );
-"""
-
-
-def load_csv_to_postgis(csv_path: str, dsn: str = DB_DSN) -> None:
+def import_csv(csv_path: str, dsn: str = DB_DSN) -> dict[str, int]:
     if not os.path.isfile(csv_path):
         raise FileNotFoundError(f"CSV file not found: {csv_path}")
 
-    records = []
-    skipped = 0
-
-    with open(csv_path, "r", encoding="utf-8-sig", newline="") as file:
-        reader = csv.DictReader(file)
-
+    counts = {"read": 0, "inserted": 0, "duplicates": 0, "invalid": 0}
+    with open(csv_path, "r", encoding="utf-8-sig", newline="") as handle:
+        reader = csv.DictReader(handle)
         if not reader.fieldnames:
-            raise ValueError("CSV file has no header row.")
-
-        reader.fieldnames = [
-            name.strip().lower() for name in reader.fieldnames
-        ]
-
-        for line_num, raw_row in enumerate(reader, start=2):
-            try:
-                records.append(
-                    prepare_record(normalize_row(raw_row), line_num)
-                )
-            except (ValueError, TypeError) as exc:
-                skipped += 1
-                print(f"[SKIP] CSV line {line_num}: {exc}")
-
-    inserted = 0
-    duplicates = 0
-
-    with psycopg2.connect(dsn) as conn:
-        with conn.cursor() as cur:
-            for record in records:
-                site_code = record[0]
-
-                cur.execute(
-                    """
-                    SELECT 1
-                    FROM boreholes
-                    WHERE site_code = %s
-                    LIMIT 1;
-                    """,
-                    (site_code,),
-                )
-
-                if cur.fetchone():
-                    duplicates += 1
-                    continue
-
-                cur.execute(INSERT_SQL, record)
-                inserted += 1
-
-    print("\nBorehole import completed.")
-    print(f"Inserted: {inserted}")
-    print(f"Duplicates skipped: {duplicates}")
-    print(f"Invalid rows skipped: {skipped}")
-    print("Existing records were not truncated or overwritten.")
+            raise ValueError("CSV is empty or has no header row")
+        with psycopg2.connect(dsn, connect_timeout=5) as conn:
+            with conn.cursor() as cur:
+                columns = get_borehole_columns(cur)
+                for row_number, raw_row in enumerate(reader, start=2):
+                    counts["read"] += 1
+                    cur.execute("SAVEPOINT hydroai_import_row")
+                    try:
+                        record = parse_record(normalize_row(raw_row), row_number)
+                        if already_exists(cur, record, columns):
+                            counts["duplicates"] += 1
+                            print(f"[SKIP duplicate] CSV row {row_number}: {record['site_code'] or record['source_reference']}")
+                            cur.execute("RELEASE SAVEPOINT hydroai_import_row")
+                            continue
+                        insert_record(cur, record, columns)
+                        counts["inserted"] += 1
+                        cur.execute("RELEASE SAVEPOINT hydroai_import_row")
+                    except (ValueError, psycopg2.Error) as exc:
+                        cur.execute("ROLLBACK TO SAVEPOINT hydroai_import_row")
+                        cur.execute("RELEASE SAVEPOINT hydroai_import_row")
+                        counts["invalid"] += 1
+                        print(f"[SKIP invalid] CSV row {row_number}: {exc}", file=sys.stderr)
+            # Successful inserts are committed together when the context exits.
+    return counts
 
 
-def main():
-    parser = argparse.ArgumentParser(
-        description="Safely import borehole CSV records into PostGIS."
-    )
-
-    parser.add_argument(
-        "csv_path",
-        help="Path to the borehole CSV file",
-    )
-
-    parser.add_argument(
-        "--dsn",
-        default=DB_DSN,
-        help="PostgreSQL connection string",
-    )
-
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Safely import HydroAI borehole observations from CSV.")
+    parser.add_argument("csv_file", help="Path to the borehole CSV file")
+    parser.add_argument("--dsn", default=DB_DSN, help="PostgreSQL DSN (defaults to HYDROAI_DB_DSN/DATABASE_URL)")
     args = parser.parse_args()
-
-    load_csv_to_postgis(args.csv_path, args.dsn)
+    try:
+        counts = import_csv(args.csv_file, args.dsn)
+    except Exception as exc:
+        print(f"Import failed: {exc}", file=sys.stderr)
+        return 1
+    print("\nHydroAI borehole import summary")
+    print(f"Rows read:      {counts['read']}")
+    print(f"Inserted:       {counts['inserted']}")
+    print(f"Duplicates:     {counts['duplicates']}")
+    print(f"Invalid:        {counts['invalid']}")
+    print("Existing rows were not updated or deleted.")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

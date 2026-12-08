@@ -7,6 +7,7 @@ import psycopg2
 from psycopg2.extras import RealDictCursor
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
+from auth_api import get_current_user
 
 DB_DSN = os.getenv(
     "HYDROAI_DB_DSN",
@@ -31,18 +32,11 @@ ALLOWED_STATUS_TRANSITIONS: Dict[str, List[str]] = {
 
 
 class CurrentUser(BaseModel):
-    id: UUID
+    id: int
     name: str
     email: str
     role: Literal["customer", "provider"]
     provider_id: Optional[str] = None
-
-
-def get_current_user() -> CurrentUser:
-    raise HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Connect get_current_user to your auth_api session dependency.",
-    )
 
 
 class QuoteRequestCreate(BaseModel):
@@ -68,7 +62,7 @@ class QuoteStatusUpdate(BaseModel):
 
 class QuoteRequestOut(BaseModel):
     id: UUID
-    customer_id: UUID
+    customer_id: int
     customer_name: str
     customer_email: str
     provider_id: str
@@ -191,10 +185,17 @@ def list_quote_requests(
         clauses.append("customer_id = %s")
         params.append(str(user.id))
     elif user.role == "provider":
-        effective_provider_id = provider_id or user.provider_id
-        if effective_provider_id:
-            clauses.append("provider_id = %s")
-            params.append(effective_provider_id)
+        effective_provider_id = user.provider_id
+        if not effective_provider_id:
+            return []
+
+        if provider_id and provider_id != effective_provider_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You can only view requests assigned to your provider profile.",
+            )
+        clauses.append("provider_id = %s")
+        params.append(effective_provider_id)
     else:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN, detail="Unsupported role."
@@ -234,19 +235,22 @@ def update_quote_status(
             detail="Only drilling providers can update quote request status.",
         )
 
+    if not user.provider_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This provider account is not yet linked to a drilling provider profile.",
+        )
+
     with psycopg2.connect(DB_DSN) as conn:
         with conn.cursor(cursor_factory=RealDictCursor) as cur:
-            cur.execute("SELECT * FROM quote_requests WHERE id = %s;", (str(quote_id),))
+            cur.execute(
+                "SELECT * FROM quote_requests WHERE id = %s AND provider_id = %s;",
+                (str(quote_id), user.provider_id),
+            )
             existing = cur.fetchone()
             if not existing:
                 raise HTTPException(
                     status_code=status.HTTP_404_NOT_FOUND, detail="Quote not found."
-                )
-
-            if user.provider_id and existing["provider_id"] != user.provider_id:
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    detail="Cannot modify quote requests for another drilling provider.",
                 )
 
             current_status = existing["status"]

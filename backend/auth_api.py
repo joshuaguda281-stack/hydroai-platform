@@ -4,6 +4,7 @@ import os
 import re
 import secrets
 from contextlib import contextmanager
+from types import SimpleNamespace
 from typing import Literal
 
 import psycopg2
@@ -12,11 +13,16 @@ from pydantic import BaseModel, Field
 
 DB_DSN = os.getenv(
     "HYDROAI_DB_DSN",
-    "dbname=hydroai user=postgres password=postgres host=localhost port=5432",
+    os.getenv(
+        "DATABASE_URL",
+        "dbname=hydroai user=postgres password=postgres host=localhost port=5432",
+    ),
 )
+
 COOKIE_NAME = "hydroai_session"
 SESSION_TTL_HOURS = int(os.getenv("HYDROAI_SESSION_TTL_HOURS", "168"))
 COOKIE_SECURE = os.getenv("HYDROAI_AUTH_COOKIE_SECURE", "false").lower() == "true"
+
 if not 1 <= SESSION_TTL_HOURS <= 720:
     raise ValueError("HYDROAI_SESSION_TTL_HOURS must be between 1 and 720.")
 
@@ -27,6 +33,7 @@ class SignUpRequest(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     email: str = Field(min_length=3, max_length=254)
     password: str = Field(min_length=12, max_length=128)
+    # Admin is intentionally excluded from public registration.
     role: Literal["customer", "provider"]
 
 
@@ -48,10 +55,7 @@ def _database_connection():
 def _storage_unavailable() -> HTTPException:
     return HTTPException(
         status_code=503,
-        detail=(
-            "Account storage is unavailable. Configure HYDROAI_DB_DSN and apply "
-            "backend/migrations/001_auth.sql."
-        ),
+        detail="Account storage is unavailable. Check the HydroAI database configuration.",
     )
 
 
@@ -73,6 +77,7 @@ def _verify_password(password: str, stored_hash: str) -> bool:
         algorithm, salt_hex, key_hex = stored_hash.split("$")
         if algorithm != "scrypt":
             return False
+
         expected_key = bytes.fromhex(key_hex)
         actual_key = hashlib.scrypt(
             password.encode("utf-8"),
@@ -84,6 +89,7 @@ def _verify_password(password: str, stored_hash: str) -> bool:
         )
     except (ValueError, TypeError):
         return False
+
     return hmac.compare_digest(actual_key, expected_key)
 
 
@@ -95,13 +101,20 @@ def _normalize_email(email: str) -> str:
 
 
 def _public_user(row: tuple) -> dict:
-    return {"id": row[0], "name": row[1], "email": row[2], "role": row[3]}
+    return {
+        "id": row[0],
+        "name": row[1],
+        "email": row[2],
+        "role": row[3],
+    }
 
 
 def _new_session(cursor, user_id: int) -> str:
     cursor.execute("DELETE FROM hydroai_sessions WHERE expires_at <= NOW();")
+
     token = secrets.token_urlsafe(32)
     token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+
     cursor.execute(
         """
         INSERT INTO hydroai_sessions (token_hash, user_id, expires_at)
@@ -129,6 +142,7 @@ def sign_up(payload: SignUpRequest, response: Response):
     name = payload.name.strip()
     if not name:
         raise HTTPException(status_code=422, detail="Name cannot be blank.")
+
     email = _normalize_email(payload.email)
     password_hash = _hash_password(payload.password)
 
@@ -145,9 +159,11 @@ def sign_up(payload: SignUpRequest, response: Response):
                 )
                 user = _public_user(cursor.fetchone())
                 token = _new_session(cursor, user["id"])
+
     except psycopg2.errors.UniqueViolation as exc:
         raise HTTPException(
-            status_code=409, detail="An account with this email already exists."
+            status_code=409,
+            detail="An account with this email already exists.",
         ) from exc
     except psycopg2.Error as exc:
         raise _storage_unavailable() from exc
@@ -165,19 +181,27 @@ def sign_in(payload: SignInRequest, response: Response):
             with connection.cursor() as cursor:
                 cursor.execute(
                     """
-                    SELECT id, name, email, role, password_hash
+                    SELECT id, name, email, role, password_hash, is_active
                     FROM hydroai_users
                     WHERE email = %s;
                     """,
                     (email,),
                 )
                 row = cursor.fetchone()
-                if row is None or not _verify_password(payload.password, row[4]):
+
+                if (
+                    row is None
+                    or not row[5]
+                    or not _verify_password(payload.password, row[4])
+                ):
                     raise HTTPException(
-                        status_code=401, detail="Email or password is incorrect."
+                        status_code=401,
+                        detail="Email or password is incorrect.",
                     )
+
                 user = _public_user(row[:4])
                 token = _new_session(cursor, user["id"])
+
     except psycopg2.Error as exc:
         raise _storage_unavailable() from exc
 
@@ -192,6 +216,7 @@ def get_session(request: Request, response: Response):
         return {"user": None}
 
     token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+
     try:
         with _database_connection() as connection:
             with connection.cursor() as cursor:
@@ -200,23 +225,28 @@ def get_session(request: Request, response: Response):
                     SELECT u.id, u.name, u.email, u.role
                     FROM hydroai_sessions s
                     JOIN hydroai_users u ON u.id = s.user_id
-                    WHERE s.token_hash = %s AND s.expires_at > NOW();
+                    WHERE s.token_hash = %s
+                      AND s.expires_at > NOW()
+                      AND u.is_active = TRUE;
                     """,
                     (token_hash,),
                 )
                 row = cursor.fetchone()
+
     except psycopg2.Error as exc:
         raise _storage_unavailable() from exc
 
     if row is None:
         response.delete_cookie(COOKIE_NAME, path="/", samesite="lax")
         return {"user": None}
+
     return {"user": _public_user(row)}
 
 
 @router.post("/signout")
 def sign_out(request: Request, response: Response):
     token = request.cookies.get(COOKIE_NAME)
+
     if token:
         token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
         try:
@@ -231,3 +261,54 @@ def sign_out(request: Request, response: Response):
 
     response.delete_cookie(COOKIE_NAME, path="/", samesite="lax")
     return {"signed_out": True}
+
+
+def get_current_user(request: Request):
+    """Resolve an active authenticated user and linked provider profile."""
+    token = request.cookies.get(COOKIE_NAME)
+
+    if not token:
+        raise HTTPException(status_code=401, detail="Authentication required.")
+
+    token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+    try:
+        with _database_connection() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT
+                        u.id,
+                        u.name,
+                        u.email,
+                        u.role,
+                        pp.id::text AS provider_id,
+                        u.is_active
+                    FROM hydroai_sessions s
+                    JOIN hydroai_users u ON u.id = s.user_id
+                    LEFT JOIN provider_profiles pp ON pp.user_id = u.id
+                    WHERE s.token_hash = %s
+                      AND s.expires_at > NOW()
+                      AND u.is_active = TRUE;
+                    """,
+                    (token_hash,),
+                )
+                row = cursor.fetchone()
+
+    except psycopg2.Error as exc:
+        raise _storage_unavailable() from exc
+
+    if row is None:
+        raise HTTPException(
+            status_code=401,
+            detail="Session expired or account disabled. Sign in again.",
+        )
+
+    return SimpleNamespace(
+        id=row[0],
+        name=row[1],
+        email=row[2],
+        role=row[3],
+        provider_id=row[4],
+        is_active=row[5],
+    )

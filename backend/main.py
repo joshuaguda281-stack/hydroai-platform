@@ -1,3 +1,5 @@
+from providers_api import router as providers_router
+from evidence_api import router as evidence_router
 import datetime
 import io
 import json
@@ -70,6 +72,8 @@ app.include_router(quotes_router)
 app.include_router(water_body_router)
 app.include_router(soil_digging_router)
 app.include_router(earth_layer_router)
+app.include_router(evidence_router)
+app.include_router(providers_router)
 
 DB_DSN = os.getenv(
     "HYDROAI_DB_DSN",
@@ -86,20 +90,42 @@ SEARCH_RADIUS_M = float(os.getenv("HYDROAI_SEARCH_RADIUS_M", "10000"))
 
 
 def load_model_artifact(path: str) -> Optional[dict]:
-    if joblib is None or not path or not os.path.exists(path):
+    """Load only versioned HydroAI models trained on verified observations.
+
+    Legacy artifacts (including the previous synthetic-data model) are
+    rejected without deleting or modifying the file.
+    """
+    if joblib is None or not path or not os.path.isfile(path):
         return None
+
     try:
         artifact = joblib.load(path)
-        if (
-            isinstance(artifact, dict)
-            and "pipeline" in artifact
-            and "feature_columns" in artifact
-        ):
-            return artifact
-    except Exception:
-        return None
-    return None
+        if not isinstance(artifact, dict):
+            return None
 
+        expected_features = [
+            "latitude",
+            "longitude",
+            "slope_deg",
+            "nearest_fault_m",
+        ]
+        if artifact.get("artifact_version") != 2:
+            return None
+        if artifact.get("feature_columns") != expected_features:
+            return None
+        if artifact.get("training_source") != "Verified PostGIS borehole observations":
+            return None
+        if int(artifact.get("training_records", 0)) < 100:
+            return None
+
+        pipeline = artifact.get("pipeline")
+        if pipeline is None or not hasattr(pipeline, "predict_proba"):
+            return None
+
+        return artifact
+    except Exception as exc:
+        print(f"[HydroAI] Model artifact rejected: {exc}")
+        return None
 
 _MODEL_ARTIFACT = load_model_artifact(MODEL_PATH)
 
@@ -1271,7 +1297,7 @@ def predict_feasibility(
         X_infer = pd.DataFrame([row_dict])[_MODEL_ARTIFACT["feature_columns"]]
         ml_prob = float(_MODEL_ARTIFACT["pipeline"].predict_proba(X_infer)[0][1]) * 100.0
         prob_pct = round(min(95.0, max(15.0, ml_prob)), 1)
-        engine = f"XGBoost ({os.path.basename(MODEL_PATH)}) + Water-Body, VES & Water Balance"
+        engine = f"Verified-data Random Forest ({os.path.basename(MODEL_PATH)}) + Water-Body, VES & Water Balance"
     else:
         base_prob = pg_data["neighbor_success_rate"] * 100.0
         if wb_ctx.water_body_type == "Near Water Body":
@@ -1294,7 +1320,7 @@ def predict_feasibility(
             base_prob += 4.0
 
         prob_pct = round(min(95.0, max(18.0, base_prob)), 1)
-        engine = "Water-body, spatial, VES & water-balance estimator"
+        engine = "Unvalidated heuristic estimate (not a calibrated probability)"
 
     base_depth = float(pg_data["neighbor_median_depth_m"])
     if wb_ctx.water_body_type == "Near Water Body" and not pg_data["used_boreholes"]:

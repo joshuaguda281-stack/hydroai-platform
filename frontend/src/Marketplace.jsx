@@ -188,7 +188,11 @@ export async function submitQuoteRequestToApi(payload, baseUrl = API_BASE_URL) {
   });
   const data = await response.json();
   if (!response.ok) {
-    throw new Error(data.detail || `Failed to submit quote (HTTP ${response.status}).`);
+    const error = new Error(
+      data.detail || `Failed to submit quote (HTTP ${response.status}).`
+    );
+    error.status = response.status;
+    throw error;
   }
   return normalizeQuoteRecord(data);
 }
@@ -305,7 +309,7 @@ export function ProviderDirectory({
       onApply(savedQuote.provider, savedQuote);
       setQuoteTarget(null);
     } catch (err) {
-      if (err instanceof Error && err.message.includes("401")) {
+      if (err instanceof Error && err.status === 401) {
         onApply(
           {
             ...quoteTarget,
@@ -715,6 +719,8 @@ export function MarketplaceWorkspace({
           applications={applications}
           onApplicationStatusChange={handleStatusUpdate}
           user={user}
+          apiBaseUrl={apiBaseUrl}
+          onProfileCreated={loadQuotes}
         />
       ) : (
         <CustomerDashboard
@@ -876,161 +882,400 @@ function CustomerDashboard({ applications, onViewChange, area }) {
   );
 }
 
-function ProviderDashboard({ applications, onApplicationStatusChange, user }) {
-  const [takingBookings, setTakingBookings] = useState(true);
-  const [services, setServices] = useState(initialProviderServices);
-  const [newServiceName, setNewServiceName] = useState("");
-  const [newServiceDetail, setNewServiceDetail] = useState("");
-  const [newServicePrice, setNewServicePrice] = useState("");
+function ProviderDashboard({
+  applications,
+  onApplicationStatusChange,
+  user,
+  apiBaseUrl,
+  onProfileCreated,
+}) {
+  const [profile, setProfile] = useState(null);
+  const [loadingProfile, setLoadingProfile] = useState(true);
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [profileError, setProfileError] = useState("");
+  const [profileMessage, setProfileMessage] = useState("");
 
-  const handleAddService = (event) => {
+  const [form, setForm] = useState({
+    business_name: "",
+    contact_phone: "",
+    county: "",
+    service_areas: "",
+    services: "",
+    rigs_and_equipment: "",
+    wra_licence_number: "",
+    nca_registration_number: "",
+  });
+
+  useEffect(() => {
+    let active = true;
+
+    async function loadProfile() {
+      setLoadingProfile(true);
+      setProfileError("");
+
+      try {
+        const response = await fetch(`${apiBaseUrl}/providers/me`, {
+          credentials: "include",
+        });
+
+        const data = await response.json().catch(() => ({}));
+
+        if (!response.ok) {
+          throw new Error(
+            data.detail || "Could not load your provider profile."
+          );
+        }
+
+        if (active) {
+          setProfile(data.profile || null);
+        }
+      } catch (error) {
+        if (active) {
+          setProfileError(
+            error.message || "Could not connect to provider profile service."
+          );
+        }
+      } finally {
+        if (active) setLoadingProfile(false);
+      }
+    }
+
+    loadProfile();
+
+    return () => {
+      active = false;
+    };
+  }, [apiBaseUrl]);
+
+  const updateField = (event) => {
+    const { name, value } = event.target;
+    setForm((previous) => ({ ...previous, [name]: value }));
+  };
+
+  const parseList = (value) =>
+    [...new Set(value.split(",").map((item) => item.trim()).filter(Boolean))];
+
+  const handleCreateProfile = async (event) => {
     event.preventDefault();
-    if (!newServiceName.trim()) return;
-    setServices((prev) => [
-      ...prev,
-      {
-        name: newServiceName.trim(),
-        detail: newServiceDetail.trim() || "Custom borehole & water service",
-        price: newServicePrice.trim() || "Request a quote",
-      },
-    ]);
-    setNewServiceName("");
-    setNewServiceDetail("");
-    setNewServicePrice("");
+    setSavingProfile(true);
+    setProfileError("");
+    setProfileMessage("");
+
+    const payload = {
+      ...form,
+      service_areas: parseList(form.service_areas),
+      services: parseList(form.services),
+    };
+
+    if (!payload.service_areas.length || !payload.services.length) {
+      setProfileError("Enter at least one service area and one service.");
+      setSavingProfile(false);
+      return;
+    }
+
+    try {
+      const response = await fetch(`${apiBaseUrl}/providers/profile`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        throw new Error(
+          data.detail || "Could not create your provider profile."
+        );
+      }
+
+      setProfile(data.profile);
+      setProfileMessage(data.message || "Provider profile created.");
+
+      if (typeof onProfileCreated === "function") {
+        await onProfileCreated();
+      }
+    } catch (error) {
+      setProfileError(error.message || "Profile registration failed.");
+    } finally {
+      setSavingProfile(false);
+    }
   };
 
-  const removeService = (name) => {
-    setServices((prev) => prev.filter((s) => s.name !== name));
-  };
+  const verificationClass =
+    profile?.verification_status === "Verified"
+      ? "verified"
+      : profile?.verification_status === "Rejected"
+        ? "rejected"
+        : "pending";
 
   return (
     <>
-      <div className="provider-profile-card">
-        <div className="provider-profile-avatar">
-          {(user.name || "RW").slice(0, 2).toUpperCase()}
+      {loadingProfile ? (
+        <div className="dashboard-panel">
+          <p>Loading your drilling business profile...</p>
         </div>
-        <div className="profile-copy">
-          <span className="eyebrow">WRA / NCA DRILLER PROFILE</span>
-          <h3>{user.name}</h3>
-          <span>
-            <MapPin size={13} /> Service zones: Nairobi · Kiambu · Machakos · Kajiado
-          </span>
-        </div>
-        <button
-          type="button"
-          onClick={() => setTakingBookings((v) => !v)}
-          className={takingBookings ? "availability open" : "availability closed"}
-          style={{ border: "none", cursor: "pointer" }}
-        >
-          <span className="availability-dot" />
-          {takingBookings ? "Taking bookings" : "Paused"}
-        </button>
-      </div>
-
-      <div className="dashboard-stats">
-        <div>
-          <span>Services listed</span>
-          <strong>{services.length}</strong>
-        </div>
-        <div>
-          <span>New requests</span>
-          <strong>{applications.length}</strong>
-        </div>
-        <div>
-          <span>Profile rating</span>
-          <strong>4.9 ★</strong>
-        </div>
-      </div>
-
-      <div className="dashboard-panel">
-        <div className="panel-title-row">
-          <div>
-            <span className="eyebrow">YOUR OFFERINGS</span>
-            <h3>Services &amp; pricing</h3>
-          </div>
-          <span className="demo-pill">EDITABLE</span>
-        </div>
-        <div className="service-list">
-          {services.map((service) => (
-            <div className="service-row" key={service.name}>
-              <div className="service-check">
-                <CheckCircle2 size={16} />
-              </div>
-              <div className="service-copy">
-                <strong>{service.name}</strong>
-                <span>{service.detail}</span>
-              </div>
-              <span className="service-price">{service.price}</span>
-              <button
-                type="button"
-                className="text-button"
-                aria-label={`Remove ${service.name}`}
-                onClick={() => removeService(service.name)}
-              >
-                <Trash2 size={14} />
-              </button>
+      ) : profile ? (
+        <>
+          <div className="provider-profile-card">
+            <div className="provider-profile-avatar">
+              {(profile.business_name || user.name || "HP")
+                .slice(0, 2)
+                .toUpperCase()}
             </div>
-          ))}
-        </div>
 
-        <form
-          onSubmit={handleAddService}
-          style={{
-            display: "grid",
-            gridTemplateColumns: "1.2fr 1.5fr 1fr auto",
-            gap: "6px",
-            marginTop: "10px",
-          }}
-        >
-          <input
-            type="text"
-            placeholder="Service name"
-            value={newServiceName}
-            onChange={(e) => setNewServiceName(e.target.value)}
+            <div className="profile-copy">
+              <span className="eyebrow">DRILLING BUSINESS PROFILE</span>
+              <h3>{profile.business_name}</h3>
+              <span>
+                <MapPin size={13} /> {profile.county} County
+                {profile.service_areas?.length
+                  ? ` · ${profile.service_areas.join(" · ")}`
+                  : ""}
+              </span>
+              <span>{profile.contact_phone}</span>
+            </div>
+
+            <span className={`demo-pill ${verificationClass}`}>
+              {profile.verification_status} verification
+            </span>
+          </div>
+
+          {profile.verification_status === "Pending" && (
+            <div className="demo-notice" role="status">
+              <Clock3 size={17} />
+              <span>
+                Your business profile has been submitted and is awaiting
+                administrative verification. Registration does not mean your
+                licences have been independently verified.
+              </span>
+            </div>
+          )}
+
+          {profile.verification_status === "Rejected" && (
+            <div className="demo-notice" role="alert">
+              <ShieldAlert size={17} />
+              <span>
+                Your profile was not approved. Contact HydroAI support for
+                clarification before resubmitting.
+              </span>
+            </div>
+          )}
+
+          <div className="dashboard-stats">
+            <div>
+              <span>Services listed</span>
+              <strong>{profile.services?.length || 0}</strong>
+            </div>
+            <div>
+              <span>Customer requests</span>
+              <strong>{applications.length}</strong>
+            </div>
+            <div>
+              <span>Availability</span>
+              <strong>{profile.availability_status || "Available"}</strong>
+            </div>
+          </div>
+
+          <div className="dashboard-panel">
+            <div className="panel-title-row">
+              <div>
+                <span className="eyebrow">BUSINESS INFORMATION</span>
+                <h3>Registered capabilities</h3>
+              </div>
+              <Building2 size={20} />
+            </div>
+
+            <div className="service-list">
+              <div className="service-row">
+                <div className="service-check">
+                  <CheckCircle2 size={16} />
+                </div>
+                <div className="service-copy">
+                  <strong>Services offered</strong>
+                  <span>{profile.services?.join(" · ") || "Not provided"}</span>
+                </div>
+              </div>
+
+              <div className="service-row">
+                <div className="service-check">
+                  <Wrench size={16} />
+                </div>
+                <div className="service-copy">
+                  <strong>Rigs and equipment</strong>
+                  <span>
+                    {profile.rigs_and_equipment || "Not provided"}
+                  </span>
+                </div>
+              </div>
+
+              <div className="service-row">
+                <div className="service-check">
+                  <FileCheck2 size={16} />
+                </div>
+                <div className="service-copy">
+                  <strong>WRA licence number</strong>
+                  <span>
+                    {profile.wra_licence_number || "Not provided"}
+                  </span>
+                </div>
+              </div>
+
+              <div className="service-row">
+                <div className="service-check">
+                  <BadgeCheck size={16} />
+                </div>
+                <div className="service-copy">
+                  <strong>NCA registration number</strong>
+                  <span>
+                    {profile.nca_registration_number || "Not provided"}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </>
+      ) : (
+        <div className="dashboard-panel">
+          <div className="panel-title-row">
+            <div>
+              <span className="eyebrow">PROVIDER REGISTRATION</span>
+              <h3>Register your drilling business</h3>
+            </div>
+            <Building2 size={22} />
+          </div>
+
+          <p className="marketplace-subtitle">
+            Submit your business details, operating areas, services and
+            equipment. Your profile will remain pending until reviewed.
+          </p>
+
+          <form
+            onSubmit={handleCreateProfile}
             style={{
-              padding: "6px 8px",
-              borderRadius: "5px",
-              border: "1px solid #cbd5e1",
-              fontSize: "12px",
-            }}
-          />
-          <input
-            type="text"
-            placeholder="Description / rig spec"
-            value={newServiceDetail}
-            onChange={(e) => setNewServiceDetail(e.target.value)}
-            style={{
-              padding: "6px 8px",
-              borderRadius: "5px",
-              border: "1px solid #cbd5e1",
-              fontSize: "12px",
-            }}
-          />
-          <input
-            type="text"
-            placeholder="Rate (e.g. KSh 6,200 / m)"
-            value={newServicePrice}
-            onChange={(e) => setNewServicePrice(e.target.value)}
-            style={{
-              padding: "6px 8px",
-              borderRadius: "5px",
-              border: "1px solid #cbd5e1",
-              fontSize: "12px",
-            }}
-          />
-          <button
-            type="submit"
-            className="outline-button"
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: "4px",
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+              gap: "12px",
+              marginTop: "18px",
             }}
           >
-            <Plus size={14} /> Add
-          </button>
-        </form>
-      </div>
+            {[
+              ["business_name", "Business / company name", "text"],
+              ["contact_phone", "Business phone number", "tel"],
+              ["county", "Primary county", "text"],
+              ["service_areas", "Service areas (comma-separated)", "text"],
+              ["services", "Services offered (comma-separated)", "text"],
+              ["wra_licence_number", "WRA licence number", "text"],
+              ["nca_registration_number", "NCA registration number", "text"],
+            ].map(([name, label, type]) => (
+              <label
+                key={name}
+                style={{
+                  display: "grid",
+                  gap: "6px",
+                  fontSize: "12px",
+                  fontWeight: 600,
+                }}
+              >
+                {label}
+                <input
+                  name={name}
+                  type={type}
+                  value={form[name]}
+                  onChange={updateField}
+                  required={
+                    name === "business_name" ||
+                    name === "contact_phone" ||
+                    name === "county" ||
+                    name === "service_areas" ||
+                    name === "services"
+                  }
+                  placeholder={label}
+                  maxLength={name === "service_areas" || name === "services" ? 1000 : undefined}
+                  style={{
+                    width: "100%",
+                    boxSizing: "border-box",
+                    padding: "10px",
+                    borderRadius: "6px",
+                    border: "1px solid #cbd5e1",
+                    fontSize: "13px",
+                  }}
+                />
+              </label>
+            ))}
+
+            <label
+              style={{
+                display: "grid",
+                gap: "6px",
+                fontSize: "12px",
+                fontWeight: 600,
+                gridColumn: "1 / -1",
+              }}
+            >
+              Rigs and equipment
+              <textarea
+                name="rigs_and_equipment"
+                value={form.rigs_and_equipment}
+                onChange={updateField}
+                maxLength={1000}
+                rows={3}
+                placeholder="Describe your drilling rigs, depth capacity and other equipment."
+                style={{
+                  width: "100%",
+                  boxSizing: "border-box",
+                  padding: "10px",
+                  borderRadius: "6px",
+                  border: "1px solid #cbd5e1",
+                  fontSize: "13px",
+                  resize: "vertical",
+                }}
+              />
+            </label>
+
+            {profileError && (
+              <p
+                role="alert"
+                style={{
+                  color: "#b91c1c",
+                  gridColumn: "1 / -1",
+                  fontSize: "13px",
+                }}
+              >
+                {profileError}
+              </p>
+            )}
+
+            <button
+              type="submit"
+              className="outline-button"
+              disabled={savingProfile}
+              style={{
+                gridColumn: "1 / -1",
+                justifySelf: "start",
+                padding: "11px 18px",
+                opacity: savingProfile ? 0.6 : 1,
+              }}
+            >
+              {savingProfile ? "Submitting..." : "Submit business profile"}
+            </button>
+          </form>
+        </div>
+      )}
+
+      {profileError && profile && (
+        <div className="demo-notice" role="alert">
+          <ShieldAlert size={17} />
+          <span>{profileError}</span>
+        </div>
+      )}
+
+      {profileMessage && (
+        <div className="demo-notice" role="status">
+          <CheckCircle2 size={17} />
+          <span>{profileMessage}</span>
+        </div>
+      )}
 
       <div className="dashboard-panel">
         <div className="panel-title-row">
@@ -1040,43 +1285,52 @@ function ProviderDashboard({ applications, onApplicationStatusChange, user }) {
           </div>
           <span className="request-count">{applications.length}</span>
         </div>
+
         {applications.length === 0 ? (
           <div className="empty-state compact">
             <h4>No customer requests yet</h4>
             <p>
-              New requests will appear here when customers request a quote from the site analysis directory.
+              New requests will appear here when customers request a quote
+              from the site analysis directory.
             </p>
           </div>
         ) : (
           <div className="application-list">
             {applications.map((application) => {
-              const details = application.provider.requestDetails;
+              const details = application.provider?.requestDetails;
+
               return (
                 <div className="application-row" key={application.id}>
                   <div className="application-icon">
                     <Droplets size={17} />
                   </div>
+
                   <div className="application-copy">
-                    <strong>New borehole quote request</strong>
+                    <strong>Borehole quote request</strong>
                     <span>
-                      {application.area} · {application.provider.name}
+                      {application.area} · {application.provider?.name}
                       {details
                         ? ` · ${details.targetDepthM} m (${details.waterUse}) · Est. KSh ${Number(
                             details.estimatedDrillingKes || 0
                           ).toLocaleString("en-KE")}`
                         : ""}
                     </span>
+
                     {details?.notes && (
                       <small style={{ display: "block", color: "#64748b" }}>
                         Site note: {details.notes}
                       </small>
                     )}
                   </div>
+
                   <select
-                    aria-label={`Update status for request from ${application.provider.name}`}
+                    aria-label={`Update status for request from ${application.provider?.name || "customer"}`}
                     value={application.status}
                     onChange={(event) =>
-                      onApplicationStatusChange(application.id, event.target.value)
+                      onApplicationStatusChange(
+                        application.id,
+                        event.target.value
+                      )
                     }
                   >
                     <option value="New">New</option>
