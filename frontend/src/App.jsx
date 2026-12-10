@@ -40,7 +40,6 @@ import {
   FileText,
   Activity,
   Compass,
-  Download,
 } from "lucide-react";
 import {
   AccountDialog,
@@ -55,7 +54,7 @@ import VESProfile from "./VESProfile.jsx";
 import BoreholeSchematic from "./BoreholeSchematic.jsx";
 import SiteEngineeringCalculator from "./SiteEngineeringCalculator.jsx";
 import AdminPortal from "./AdminPortal.jsx";
-import PresentationDownloadModal from "./PresentationDownloadModal.jsx";
+
 import { getAnalyzeApiUrl, getGeolocateIpUrl, getSpatialLayersUrl } from "./apiConfig.js";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth } from "./firebase.js";
@@ -467,7 +466,7 @@ export default function App() {
   const [error, setError] = useState("");
   const [savedSites, setSavedSites] = useState(() => loadStoredSites());
   const [compareOpen, setCompareOpen] = useState(false);
-  const [presentationModalOpen, setPresentationModalOpen] = useState(false);
+
   const reportSectionRef = React.useRef(null);
 
   const API_URL = getAnalyzeApiUrl();
@@ -946,14 +945,7 @@ export default function App() {
           >
             Driller Portal
           </button>
-          <button
-            type="button"
-            className="hydro-nav-tab"
-            onClick={() => setPresentationModalOpen(true)}
-            style={{ color: "#38bdf8", fontWeight: 700 }}
-          >
-            <Download size={14} /> Presentation Package
-          </button>
+
           <button
             type="button"
             className={`hydro-nav-tab ${activeView === "admin" ? "is-active" : ""}`}
@@ -2594,10 +2586,7 @@ export default function App() {
         />
       )}
 
-      <PresentationDownloadModal
-        isOpen={presentationModalOpen}
-        onClose={() => setPresentationModalOpen(false)}
-      />
+
     </div>
   );
 }

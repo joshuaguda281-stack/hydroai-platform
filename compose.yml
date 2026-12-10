@@ -1,0 +1,49 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# HydroAI Platform — Docker Compose stack
+#
+# Usage:
+#   docker compose up --build          # first run (builds image)
+#   docker compose up -d               # background
+#   docker compose down                # stop (data volume persists)
+#   docker compose down -v             # stop + delete volume
+#
+# Default URL: http://localhost:8080
+# API docs:    http://localhost:8080/health
+#
+# Environment overrides (create a .env file at the repo root):
+#   APP_PORT=8080          host port for the web UI  (default 8080)
+#   PORT=3000              container-internal port   (default 3000)
+#   HYDROAI_CORS_ORIGINS=  comma-separated allowed origins (empty = permissive)
+#   HYDROAI_SESSION_TTL_HOURS=168
+# ─────────────────────────────────────────────────────────────────────────────
+
+services:
+  hydroai:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: hydroai-platform:latest
+    container_name: hydroai
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-8080}:${PORT:-3000}"
+    environment:
+      PORT: "${PORT:-3000}"
+      HYDROAI_CORS_ORIGINS: "${HYDROAI_CORS_ORIGINS:-}"
+      HYDROAI_SESSION_TTL_HOURS: "${HYDROAI_SESSION_TTL_HOURS:-168}"
+      HYDROAI_AUTH_COOKIE_SECURE: "${HYDROAI_AUTH_COOKIE_SECURE:-false}"
+      HYDROAI_SEARCH_RADIUS_M: "${HYDROAI_SEARCH_RADIUS_M:-10000}"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:${PORT:-3000}/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    # Named volume keeps borehole CSV data between restarts
+    # (the in-memory store reloads from data/ on startup)
+    volumes:
+      - hydroai_data:/app/data
+
+volumes:
+  hydroai_data:
+    driver: local
