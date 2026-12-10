@@ -1,0 +1,41 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "services": {
+    "frontend": {
+      "root": "frontend",
+      "framework": "vite",
+      "installCommand": "npm ci",
+      "buildCommand": "npm run build",
+      "outputDirectory": "dist",
+      "rewrites": [
+        {
+          "source": "/(.*)",
+          "destination": "/index.html"
+        }
+      ]
+    },
+    "backend": {
+      "root": "backend",
+      "entrypoint": "main:app"
+    }
+  },
+  "rewrites": [
+    { "source": "/analyze-site", "destination": { "service": "backend" } },
+    { "source": "/public-settings", "destination": { "service": "backend" } },
+    { "source": "/health", "destination": { "service": "backend" } },
+    { "source": "/auth/(.*)", "destination": { "service": "backend" } },
+    { "source": "/admin-api/(.*)", "destination": { "service": "backend" } },
+    { "source": "/quotes", "destination": { "service": "backend" } },
+    { "source": "/quotes/(.*)", "destination": { "service": "backend" } },
+    { "source": "/providers/(.*)", "destination": { "service": "backend" } },
+    { "source": "/water-body/(.*)", "destination": { "service": "backend" } },
+    { "source": "/soil-digging/(.*)", "destination": { "service": "backend" } },
+    { "source": "/earth-layer/(.*)", "destination": { "service": "backend" } },
+    { "source": "/api/(.*)", "destination": { "service": "backend" } },
+    { "source": "/openapi.json", "destination": { "service": "backend" } },
+    { "source": "/docs/(.*)", "destination": { "service": "backend" } },
+    { "source": "/docs", "destination": { "service": "backend" } },
+    { "source": "/redoc", "destination": { "service": "backend" } },
+    { "source": "/(.*)", "destination": { "service": "frontend" } }
+  ]
+}
