@@ -86,7 +86,7 @@ export default function VESProfile({ layers = [], inversion = null }) {
           {indicators.map((item) => (
             <article className="ves-indicator" key={item.label}>
               <span>{item.label}</span>
-              <strong>{item.value}</strong>
+              <strong className="mono-tabular">{item.value}</strong>
               <small>{item.unit}</small>
             </article>
           ))}
@@ -99,7 +99,7 @@ export default function VESProfile({ layers = [], inversion = null }) {
             <span>SUBSURFACE MODEL</span>
             <h4>Resistivity by Depth</h4>
           </div>
-          <span className="ves-section-heading__unit">Ω·m</span>
+          <span className="ves-section-heading__unit mono-tabular">Ω·m</span>
         </div>
 
         <div className="ves-profile-layout">
@@ -128,6 +128,7 @@ export default function VESProfile({ layers = [], inversion = null }) {
                       fontSize="10"
                       fill="#64748b"
                       textAnchor="end"
+                      style={{ fontFamily: "var(--font-mono)" }}
                     >
                       {depth.toFixed(1)} m
                     </text>
@@ -190,6 +191,7 @@ export default function VESProfile({ layers = [], inversion = null }) {
                       fontSize="11"
                       fill="#17364d"
                       fontWeight="700"
+                      style={{ fontFamily: "var(--font-mono)" }}
                     >
                       {Number.isFinite(resistivity)
                         ? `${resistivity.toLocaleString()} Ω·m`
@@ -201,6 +203,7 @@ export default function VESProfile({ layers = [], inversion = null }) {
                       y={y1 + segmentHeight / 2 + 12}
                       fontSize="9"
                       fill="#64748b"
+                      style={{ fontFamily: "var(--font-mono)" }}
                     >
                       {layer.thickness_m != null
                         ? `${Number(layer.thickness_m).toFixed(1)} m thick`
@@ -236,7 +239,7 @@ export default function VESProfile({ layers = [], inversion = null }) {
                   className="ves-legend-swatch"
                   style={{ background: color }}
                 />
-                <span>{range}</span>
+                <span className="mono-tabular">{range}</span>
                 <small>{label}</small>
               </div>
             ))}
@@ -254,7 +257,7 @@ export default function VESProfile({ layers = [], inversion = null }) {
             <span>INTERPRETED FORMATIONS</span>
             <h4>Layer-by-Layer Analysis</h4>
           </div>
-          <span className="ves-layer-count">
+          <span className="ves-layer-count mono-tabular">
             {layers.length} layers
           </span>
         </div>
@@ -273,14 +276,14 @@ export default function VESProfile({ layers = [], inversion = null }) {
               {layers.map((layer, index) => (
                 <tr key={layer.layer ?? index}>
                   <td>
-                    <span className="ves-layer-number">
+                    <span className="ves-layer-number mono-tabular">
                       {layer.layer ?? index + 1}
                     </span>
                   </td>
-                  <td>
+                  <td className="mono-tabular">
                     {layer.depth_from_m}–{layer.depth_to_m} m
                   </td>
-                  <td className="ves-resistivity-value">
+                  <td className="ves-resistivity-value mono-tabular">
                     {layer.resistivity_ohm_m} Ω·m
                   </td>
                   <td>

@@ -1,0 +1,24 @@
+{
+  "name": "hydroai-platform",
+  "private": true,
+  "version": "2.5.0",
+  "type": "module",
+  "workspaces": [
+    "frontend"
+  ],
+  "scripts": {
+    "build:frontend": "npm run build --workspace=frontend",
+    "build": "npm run build:frontend",
+    "lint": "npm run lint --workspace=frontend",
+    "dev": "node server.js",
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "@firebase/eslint-plugin-security-rules": "^0.0.2",
+    "cookie-parser": "^1.4.7",
+    "eslint": "^10.16.0",
+    "express": "^4.21.2",
+    "firebase": "^13.5.0",
+    "multer": "^1.4.5-lts.2"
+  }
+}

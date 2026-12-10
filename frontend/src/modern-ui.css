@@ -1,32 +1,322 @@
-/* Modern HydroAI App & Website Enhancements */
+/* ==========================================================================
+   HYDROAI — MODERN APPLICATION SHELL, WORKSPACE & VISUALIZATIONS
+   ========================================================================== */
 
-.hydro-announcement-bar {
-  background: linear-gradient(90deg, #0b2033 0%, #0e7490 50%, #0b2033 100%);
-  color: #e0f2fe;
+.hydro-app-shell {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-height: 100vh;
+  background: #f1f5f9;
+  color: #0f172a;
+}
+
+/* --- 3-Zone Top Application Header --- */
+.hydro-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 1200;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 60px;
+  padding: 8px 20px;
+  background: #0b2033;
+  color: #f8fafc;
+  border-bottom: 1px solid #1e3a5f;
+}
+
+.hydro-topbar__brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex-shrink: 0;
+  background: none;
+  border: none;
+  padding: 0;
+  color: inherit;
+  text-align: left;
+}
+
+.hydro-topbar__logo {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  background: linear-gradient(135deg, #0e7490 0%, #06b6d4 100%);
+  color: #ffffff;
+  flex-shrink: 0;
+}
+
+.hydro-topbar__title {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+
+.hydro-topbar__title strong {
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #ffffff;
+}
+
+.hydro-topbar__title span {
+  font-size: 11px;
+  color: #94a3b8;
+  font-weight: 500;
+}
+
+.hydro-topbar__nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 2px 0;
+}
+
+.hydro-topbar__nav::-webkit-scrollbar {
+  display: none;
+}
+
+.hydro-nav-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: #cbd5e1;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background 150ms ease, color 150ms ease, border-color 150ms ease;
+}
+
+.hydro-nav-tab:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+}
+
+.hydro-nav-tab.is-active {
+  background: rgba(6, 182, 212, 0.16);
+  border-color: rgba(56, 189, 248, 0.45);
+  color: #67e8f9;
+}
+
+.hydro-topbar__account {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.hydro-account-chip {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  line-height: 1.2;
+}
+
+.hydro-account-chip strong {
+  font-size: 12px;
+  font-weight: 700;
+  color: #f8fafc;
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hydro-account-chip small {
+  font-size: 10.5px;
+  color: #94a3b8;
+}
+
+.hydro-topbar-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: rgba(255, 255, 255, 0.06);
+  color: #f8fafc;
   font-size: 12px;
   font-weight: 600;
-  padding: 6px 14px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background 150ms ease, border-color 150ms ease;
+}
+
+.hydro-topbar-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.hydro-topbar-btn.is-primary {
+  background: #06b6d4;
+  border-color: #06b6d4;
+  color: #061826;
+  font-weight: 700;
+}
+
+.hydro-topbar-btn.is-primary:hover {
+  background: #22d3ee;
+}
+
+@media (max-width: 1060px) {
+  .hydro-topbar {
+    flex-wrap: wrap;
+    padding: 8px 14px;
+    gap: 8px;
+  }
+  .hydro-topbar__nav {
+    order: 3;
+    width: 100%;
+    border-top: 1px solid rgba(148, 163, 184, 0.16);
+    padding-top: 6px;
+  }
+}
+
+@media (max-width: 600px) {
+  .hydro-topbar__title span,
+  .hydro-account-chip {
+    display: none;
+  }
+}
+
+.hydro-announcement-bar {
+  background: #0f2d47;
+  color: #bae6fd;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 6px 20px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  border-bottom: 1px solid rgba(56, 189, 248, 0.25);
+  border-bottom: 1px solid #1e3a5f;
 }
 
+.hydro-inline-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 20px;
+  background: #fff7ed;
+  border-bottom: 1px solid #fed7aa;
+  color: #9a3412;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.hydro-inline-notice button {
+  background: none;
+  border: none;
+  color: inherit;
+  font-size: 16px;
+  line-height: 1;
+  padding: 2px 6px;
+}
+
+/* --- Asymmetric Split Analysis Workspace --- */
+.hydro-analysis-layout {
+  display: flex;
+  flex: 1;
+  min-height: calc(100vh - 61px);
+  width: 100%;
+}
+
+.hydro-sidebar-console {
+  width: 500px;
+  flex: 0 0 500px;
+  max-width: 100%;
+  background: #f8fafc;
+  border-right: 1px solid #dbe4ee;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  overflow-y: auto;
+  height: calc(100vh - 61px);
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
+}
+
+.hydro-sidebar-console.is-expanded {
+  width: min(860px, 60vw);
+  flex: 0 0 min(860px, 60vw);
+}
+
+.hydro-map-stage {
+  flex: 1;
+  min-width: 0;
+  position: relative;
+  height: calc(100vh - 61px);
+  background: #dce6ed;
+  overflow: hidden;
+}
+
+@media (max-width: 960px) {
+  .hydro-analysis-layout {
+    flex-direction: column;
+    min-height: auto;
+  }
+  .hydro-map-stage {
+    order: 1;
+    width: 100%;
+    height: 46vh;
+    min-height: 320px;
+    flex: none;
+  }
+  .hydro-sidebar-console,
+  .hydro-sidebar-console.is-expanded {
+    order: 2;
+    width: 100%;
+    flex: none;
+    height: auto;
+    overflow-y: visible;
+    border-right: none;
+    border-top: 1px solid #dbe4ee;
+    padding: 14px;
+  }
+}
+
+.hydro-page-stage {
+  flex: 1;
+  width: 100%;
+  padding: 20px;
+  background: #f1f5f9;
+}
+
+@media (max-width: 640px) {
+  .hydro-page-stage {
+    padding: 12px;
+  }
+}
+
+/* --- Hero Card Inside Analysis Sidebar --- */
 .hydro-hero-banner {
   position: relative;
-  border-radius: 16px;
+  border-radius: 12px;
   overflow: hidden;
-  background: #071626;
+  background: #0b2033;
   color: #f8fafc;
-  margin-bottom: 16px;
-  border: 1px solid rgba(56, 189, 248, 0.28);
-  box-shadow: 0 12px 28px rgba(11, 32, 51, 0.18);
+  border: 1px solid #1e3a5f;
 }
 
 .hydro-hero-banner img {
   width: 100%;
-  height: 150px;
+  height: 138px;
   object-fit: cover;
   display: block;
   opacity: 0.72;
@@ -35,7 +325,7 @@
 .hydro-hero-banner__overlay {
   position: absolute;
   inset: 0;
-  background: linear-gradient(90deg, rgba(6, 19, 32, 0.92) 0%, rgba(6, 19, 32, 0.55) 65%, rgba(6, 19, 32, 0.25) 100%);
+  background: linear-gradient(95deg, rgba(7, 22, 38, 0.94) 0%, rgba(7, 22, 38, 0.68) 62%, rgba(7, 22, 38, 0.25) 100%);
   padding: 14px 16px;
   display: flex;
   flex-direction: column;
@@ -47,8 +337,8 @@
   align-items: center;
   gap: 6px;
   font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.09em;
+  font-weight: 700;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
   color: #67e8f9;
   margin-bottom: 4px;
@@ -64,32 +354,454 @@
 .hydro-hero-banner__overlay p {
   margin: 0;
   font-size: 12px;
+  line-height: 1.45;
   color: #cbd5e1;
-  max-width: 340px;
+  max-width: 360px;
 }
 
-/* Modern Showcase Website View */
+/* --- Quick Site Presets & History Bar --- */
+.site-presets {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  background: #ffffff;
+  border: 1px solid #dbe4ee;
+  border-radius: 10px;
+}
+
+.site-presets__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.site-presets__header span {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #475569;
+}
+
+.site-presets__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.site-preset-btn {
+  padding: 5px 9px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  background: #f8fafc;
+  color: #1e293b;
+  font-size: 11.5px;
+  font-weight: 600;
+  transition: border-color 140ms ease, background 140ms ease, color 140ms ease;
+}
+
+.site-preset-btn:hover {
+  border-color: #0e7490;
+  background: #ecfeff;
+  color: #0e7490;
+}
+
+.site-preset-btn.is-active {
+  border-color: #0e7490;
+  background: #0e7490;
+  color: #ffffff;
+}
+
+.site-ves-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.site-secondary-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 7px;
+  background: #ffffff;
+  color: #0f172a;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.site-secondary-action:hover {
+  border-color: #0e7490;
+  color: #0e7490;
+  background: #f0fdfa;
+}
+
+/* --- Saved Assessments & Comparison --- */
+.site-history-panel {
+  background: #ffffff;
+  border: 1px solid #dbe4ee;
+  border-radius: 10px;
+  padding: 14px;
+}
+
+.site-history-panel__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.site-history-panel__top h3 {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.site-history-list {
+  display: grid;
+  gap: 6px;
+}
+
+.site-history-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #f8fafc;
+}
+
+.site-history-row__info {
+  min-width: 0;
+  flex: 1;
+}
+
+.site-history-row__info strong {
+  display: block;
+  font-size: 12px;
+  color: #0f172a;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.site-history-row__info span {
+  display: block;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  color: #64748b;
+  margin-top: 2px;
+}
+
+.site-compare-wrap {
+  margin-top: 10px;
+  overflow-x: auto;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+}
+
+.site-compare-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11.5px;
+}
+
+.site-compare-table th {
+  text-align: left;
+  padding: 8px 10px;
+  background: #f1f5f9;
+  color: #475569;
+  font-weight: 700;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.site-compare-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid #f1f5f9;
+  color: #0f172a;
+  font-variant-numeric: tabular-nums;
+}
+
+/* --- Map Layer Control HUD --- */
+.map-layer-hud {
+  position: absolute;
+  top: 14px;
+  left: 56px;
+  z-index: 1000;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.map-layer-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 7px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: rgba(11, 32, 51, 0.9);
+  color: #cbd5e1;
+  font-size: 11.5px;
+  font-weight: 600;
+  backdrop-filter: blur(8px);
+}
+
+.map-layer-toggle.is-on {
+  border-color: #38bdf8;
+  color: #ffffff;
+  background: rgba(14, 116, 144, 0.94);
+}
+
+/* --- Charts & Engineering Calculator --- */
+.hydro-chart-card {
+  padding: 12px;
+  border: 1px solid #dbe4ee;
+  border-radius: 10px;
+  background: #ffffff;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.hydro-chart-card__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.hydro-chart-card__header strong {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.hydro-chart-card__header span {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  color: #0e7490;
+  font-weight: 600;
+}
+
+.hydro-chart-legend {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 10.5px;
+  color: #64748b;
+}
+
+.hydro-chart-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.hydro-chart-legend i {
+  display: inline-block;
+  width: 12px;
+  height: 2px;
+}
+
+.engineering-calc {
+  border: 1px solid #dbe4ee;
+  border-radius: 12px;
+  background: #ffffff;
+  padding: 16px;
+}
+
+.engineering-calc__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.engineering-calc__header h4 {
+  margin: 4px 0 0;
+  font-size: 15px;
+  color: #0f172a;
+}
+
+.engineering-calc__eyebrow {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #0e7490;
+}
+
+.engineering-calc__slider-row {
+  padding: 12px;
+  border-radius: 8px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  margin-bottom: 12px;
+}
+
+.engineering-calc__slider-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 8px;
+}
+
+.engineering-calc__slider-head span {
+  font-size: 12px;
+  font-weight: 600;
+  color: #334155;
+}
+
+.engineering-calc__slider-head strong {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+  color: #0e7490;
+}
+
+.engineering-calc__slider-row input[type="range"] {
+  width: 100%;
+  accent-color: #0e7490;
+}
+
+.engineering-calc__kpis {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+@media (max-width: 520px) {
+  .engineering-calc__kpis {
+    grid-template-columns: 1fr;
+  }
+}
+
+.engineering-calc__kpi {
+  padding: 10px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #f8fafc;
+}
+
+.engineering-calc__kpi span {
+  display: block;
+  font-size: 10.5px;
+  color: #64748b;
+  font-weight: 600;
+}
+
+.engineering-calc__kpi strong {
+  display: block;
+  margin-top: 4px;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+  color: #0f172a;
+}
+
+.engineering-calc__breakdown {
+  border-top: 1px solid #e2e8f0;
+  padding-top: 10px;
+}
+
+.engineering-calc__breakdown-title {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #475569;
+  margin-bottom: 8px;
+}
+
+.engineering-calc__row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 0;
+  font-size: 12px;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.engineering-calc__row span {
+  color: #334155;
+}
+
+.engineering-calc__row strong {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: #0f172a;
+}
+
+.engineering-calc__row.is-total {
+  border-bottom: none;
+  padding-top: 10px;
+  font-size: 13px;
+}
+
+.engineering-calc__row.is-total strong {
+  color: #0e7490;
+  font-size: 14.5px;
+}
+
+/* --- Geological Cutaway Showcase Banner inside Subsurface View --- */
+.geology-cutaway-figure {
+  margin-bottom: 16px;
+  border: 1px solid #dbe4ee;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #f8fafc;
+}
+
+.geology-cutaway-figure img {
+  width: 100%;
+  max-height: 220px;
+  object-fit: cover;
+  display: block;
+}
+
+.geology-cutaway-figure figcaption {
+  padding: 8px 12px;
+  font-size: 11px;
+  color: #475569;
+  border-top: 1px solid #e2e8f0;
+  background: #ffffff;
+}
+
+/* --- Platform Showcase Website View --- */
 .hydro-showcase {
-  max-width: 1280px;
+  max-width: 1240px;
   margin: 0 auto;
-  padding: 18px 8px 40px;
+  padding: 10px 0 40px;
 }
 
 .hydro-showcase-hero {
   display: grid;
-  grid-template-columns: 1.1fr 1fr;
-  gap: 24px;
+  grid-template-columns: 1.08fr 1fr;
+  gap: 28px;
   align-items: center;
-  background: linear-gradient(135deg, #071626 0%, #0e314d 100%);
+  background: #0b2033;
   color: #f8fafc;
-  border-radius: 22px;
-  padding: 28px;
-  border: 1px solid rgba(56, 189, 248, 0.28);
-  box-shadow: 0 20px 42px rgba(7, 22, 38, 0.22);
+  border-radius: 16px;
+  padding: 32px;
+  border: 1px solid #1e3a5f;
   margin-bottom: 24px;
 }
 
-@media (max-width: 860px) {
+@media (max-width: 880px) {
   .hydro-showcase-hero {
     grid-template-columns: 1fr;
     padding: 20px;
@@ -97,7 +809,7 @@
 }
 
 .hydro-showcase-hero h2 {
-  font-size: clamp(24px, 3vw, 36px);
+  font-size: clamp(24px, 3vw, 34px);
   line-height: 1.15;
   margin: 8px 0 12px;
   color: #ffffff;
@@ -107,14 +819,22 @@
   font-size: 14.5px;
   line-height: 1.6;
   color: #cbd5e1;
-  margin-bottom: 18px;
+  margin-bottom: 20px;
 }
 
-.hydro-showcase-hero img {
+.hydro-showcase-hero__media {
+  position: relative;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid rgba(103, 232, 249, 0.3);
+  background: #071626;
+}
+
+.hydro-showcase-hero__media img {
   width: 100%;
-  border-radius: 16px;
-  border: 1px solid rgba(103, 232, 249, 0.35);
-  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.35);
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  display: block;
 }
 
 .hydro-showcase-actions {
@@ -124,11 +844,11 @@
 }
 
 .hydro-cta-primary {
-  background: linear-gradient(135deg, #06b6d4 0%, #0284c7 100%);
-  color: #ffffff;
+  background: #06b6d4;
+  color: #061826;
   border: none;
   padding: 11px 18px;
-  border-radius: 10px;
+  border-radius: 9px;
   font-weight: 700;
   font-size: 13.5px;
   display: inline-flex;
@@ -136,12 +856,16 @@
   gap: 8px;
 }
 
+.hydro-cta-primary:hover {
+  background: #22d3ee;
+}
+
 .hydro-cta-secondary {
-  background: rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.08);
   color: #f8fafc;
   border: 1px solid rgba(255, 255, 255, 0.25);
   padding: 11px 18px;
-  border-radius: 10px;
+  border-radius: 9px;
   font-weight: 700;
   font-size: 13.5px;
   display: inline-flex;
@@ -151,50 +875,58 @@
 
 .hydro-showcase-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
   gap: 18px;
 }
 
 .hydro-showcase-card {
   background: #ffffff;
-  border: 1px solid #dce5ec;
-  border-radius: 18px;
+  border: 1px solid #dbe4ee;
+  border-radius: 12px;
   overflow: hidden;
-  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
   display: flex;
   flex-direction: column;
 }
 
 .hydro-showcase-card img {
   width: 100%;
-  height: 175px;
+  aspect-ratio: 16 / 10;
   object-fit: cover;
   display: block;
   background: #0b2033;
 }
 
 .hydro-showcase-card__body {
-  padding: 16px;
+  padding: 18px;
   flex: 1;
   display: flex;
   flex-direction: column;
 }
 
+.hydro-showcase-card__eyebrow {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #0e7490;
+  margin-bottom: 4px;
+}
+
 .hydro-showcase-card__body h3 {
-  margin: 0 0 6px;
+  margin: 0 0 8px;
   font-size: 16px;
-  color: #0b2033;
+  color: #0f172a;
 }
 
 .hydro-showcase-card__body p {
-  margin: 0 0 12px;
+  margin: 0 0 14px;
   font-size: 13px;
-  line-height: 1.5;
+  line-height: 1.55;
   color: #475569;
   flex: 1;
 }
 
-/* Mobile Satellite Map Visibility & Touch Improvements */
+/* --- Mobile Map HUD --- */
 @media (max-width: 767px) {
   .map-workspace-overlay {
     max-width: calc(100% - 20px) !important;
@@ -202,42 +934,40 @@
     font-size: 11px !important;
     bottom: 8px !important;
     left: 10px !important;
-    pointer-events: none !important;
   }
   .map-workspace-overlay p {
     display: none;
   }
-  .leaflet-control-layers {
-    font-size: 12px;
+  .map-layer-hud {
+    top: 10px;
+    left: 52px;
+    right: 52px;
   }
 }
 
-/* Upgraded Borehole Analysis CTA Button */
+/* --- Primary CTA Button --- */
 .site-analysis-button {
   width: 100%;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 15px 18px;
+  padding: 14px 16px;
   border: none;
-  border-radius: 14px;
-  background: linear-gradient(135deg, #0b2033 0%, #0e7490 60%, #06b6d4 100%) !important;
+  border-radius: 10px;
+  background: linear-gradient(125deg, #0b2033 0%, #0e7490 100%) !important;
   color: #ffffff !important;
-  font-weight: 800;
-  font-size: 14px;
-  letter-spacing: 0.02em;
-  box-shadow: 0 12px 24px rgba(14, 116, 144, 0.28);
-  transition: transform 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
+  font-weight: 700;
+  font-size: 13.5px;
+  transition: transform 0.15s ease, opacity 0.15s ease;
 }
 
 .site-analysis-button:hover:not(:disabled) {
   transform: translateY(-1px);
-  box-shadow: 0 16px 30px rgba(14, 116, 144, 0.36);
 }
 
 .site-analysis-button:disabled {
-  opacity: 0.78;
+  opacity: 0.72;
   cursor: wait;
 }
 
@@ -249,10 +979,10 @@
 }
 
 .site-analysis-button__pulse {
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.16);
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.14);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -269,53 +999,57 @@
 
 .site-analysis-button__arrow {
   font-size: 18px;
-  font-weight: 800;
-  background: rgba(255, 255, 255, 0.18);
-  width: 32px;
-  height: 32px;
-  border-radius: 999px;
+  font-weight: 700;
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.14);
   display: inline-flex;
   align-items: center;
   justify-content: center;
 }
 
-/* Report Section Tabs */
+/* --- Report Section Tabs --- */
 .report-section-tabs {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 4px;
   background: #f1f5f9;
-  padding: 6px;
-  border-radius: 12px;
-  border: 1px solid #dce5ec;
+  padding: 5px;
+  border-radius: 10px;
+  border: 1px solid #dbe4ee;
 }
 
 .report-section-tab {
   flex: 1;
-  min-width: 80px;
+  min-width: 78px;
   padding: 7px 10px;
-  border: none;
-  border-radius: 8px;
+  border: 1px solid transparent;
+  border-radius: 7px;
   background: transparent;
   color: #475569;
-  font-size: 11.5px;
-  font-weight: 700;
+  font-size: 12px;
+  font-weight: 600;
   transition: all 0.15s ease;
+}
+
+.report-section-tab:hover {
+  color: #0f172a;
 }
 
 .report-section-tab.is-active {
   background: #ffffff;
-  color: #0b2033;
-  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
+  border-color: #dbe4ee;
+  color: #0f172a;
+  font-weight: 700;
 }
 
-/* Borehole Well Schematic Card */
+/* --- Borehole Well Schematic Card --- */
 .borehole-schematic-card {
   background: #ffffff;
-  border: 1px solid #dce5ec;
-  border-radius: 16px;
-  padding: 14px;
-  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.05);
+  border: 1px solid #dbe4ee;
+  border-radius: 12px;
+  padding: 16px;
 }
 
 .borehole-schematic-card__header {
@@ -330,47 +1064,49 @@
 .borehole-schematic-eyebrow {
   display: block;
   font-size: 10px;
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: 0.08em;
-  color: #0e8799;
+  color: #0e7490;
 }
 
 .borehole-schematic-card__header h4 {
   margin: 2px 0 0;
   font-size: 15px;
-  color: #0b2033;
+  color: #0f172a;
 }
 
-.borehole-verdict-pill {
+.borehole-verdict-tag {
   padding: 4px 10px;
-  border-radius: 999px;
+  border-radius: 6px;
   font-size: 11.5px;
-  font-weight: 800;
+  font-weight: 700;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
 }
 
-.borehole-verdict-pill.high {
+.borehole-verdict-tag.high {
   background: #dcfce7;
   color: #166534;
 }
 
-.borehole-verdict-pill.med {
+.borehole-verdict-tag.med {
   background: #fef3c7;
   color: #92400e;
 }
 
-.borehole-verdict-pill.low {
+.borehole-verdict-tag.low {
   background: #fee2e2;
   color: #991b1b;
 }
 
 .borehole-schematic-grid {
   display: grid;
-  grid-template-columns: 180px 1fr;
-  gap: 12px;
+  grid-template-columns: 205px 1fr;
+  gap: 14px;
   align-items: center;
 }
 
-@media (max-width: 520px) {
+@media (max-width: 560px) {
   .borehole-schematic-grid {
     grid-template-columns: 1fr;
   }
@@ -379,9 +1115,10 @@
 .borehole-schematic-svg {
   width: 100%;
   height: auto;
-  border-radius: 12px;
+  border-radius: 10px;
   border: 1px solid #cbd5e1;
   overflow: hidden;
+  background: #ffffff;
 }
 
 .borehole-schematic-specs {
@@ -393,8 +1130,8 @@
 .borehole-spec-item {
   background: #f8fafc;
   border: 1px solid #e2e8f0;
-  border-radius: 10px;
-  padding: 8px 10px;
+  border-radius: 8px;
+  padding: 9px 11px;
 }
 
 .borehole-spec-item span {
@@ -407,7 +1144,576 @@
 
 .borehole-spec-item strong {
   display: block;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: 13.5px;
-  color: #0b2033;
+  color: #0f172a;
+  margin-top: 2px;
+}
+
+/* ==========================================================================
+   UPGRADED GENERATED RESULTS DASHBOARD & METRICS
+   ========================================================================== */
+
+.assessment-hero__badge-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.assessment-hero__id {
+  font-size: 10.5px;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: #38bdf8;
+  background: rgba(14, 165, 233, 0.18);
+  border: 1px solid rgba(56, 189, 248, 0.3);
+  border-radius: 4px;
+  padding: 2px 7px;
+  font-weight: 600;
+}
+
+.assessment-hero__location {
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+.assessment-hero__location:hover {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: rgba(56, 189, 248, 0.5);
+}
+
+.assessment-copy-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #cbd5e1;
+  margin-left: 4px;
+}
+
+.assessment-copy-tag.is-copied {
+  background: #059669;
+  color: #ffffff;
+}
+
+.assessment-hero__quick-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(203, 213, 225, 0.16);
+}
+
+.assessment-quick-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 7px;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  background: rgba(255, 255, 255, 0.08);
+  color: #f8fafc;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.assessment-quick-btn:hover {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: rgba(56, 189, 248, 0.5);
+}
+
+.assessment-quick-btn.is-active {
+  background: #0e7490;
+  border-color: #38bdf8;
+  color: #ffffff;
+}
+
+.assessment-quick-btn.is-highlight {
+  background: rgba(6, 182, 212, 0.2);
+  border-color: #06b6d4;
+  color: #67e8f9;
+}
+
+.assessment-quick-btn.is-highlight:hover {
+  background: #06b6d4;
+  color: #082f49;
+}
+
+/* --- Upgraded Metrics Grid & Cards --- */
+.assessment-metric__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.assessment-metric__verdict {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 4px;
+  letter-spacing: 0.02em;
+}
+
+.assessment-metric__verdict.is-high {
+  background: #dcfce7;
+  color: #15803d;
+}
+
+.assessment-metric__verdict.is-med {
+  background: #fef3c7;
+  color: #b45309;
+}
+
+.assessment-metric__verdict.is-low {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.assessment-metric__chip {
+  font-size: 10px;
+  font-weight: 600;
+  color: #475569;
+  background: #f1f5f9;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+
+.assessment-metric__bar {
+  width: 100%;
+  height: 5px;
+  border-radius: 3px;
+  background: #e2e8f0;
+  overflow: hidden;
+  margin: 6px 0 8px;
+}
+
+.assessment-metric__bar-fill {
+  height: 100%;
+  border-radius: 3px;
+  transition: width 0.4s ease;
+}
+
+.assessment-metric__subtext {
+  font-size: 11px;
+  font-weight: 600;
+  color: #0e7490;
+  margin: 2px 0 6px;
+}
+
+/* --- Turnkey Budget Strip --- */
+.assessment-cost__badge-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.assessment-cost__kes-tag {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #0369a1;
+  background: #e0f2fe;
+  padding: 2px 6px;
+  border-radius: 4px;
+  letter-spacing: 0.04em;
+}
+
+.assessment-cost__breakdown-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.assessment-cost__breakdown-chips span {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #334155;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 5px;
+  padding: 2px 7px;
+  font-variant-numeric: tabular-nums;
+}
+
+.assessment-cost__cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 14px;
+  border-radius: 8px;
+  border: none;
+  background: #0e7490;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background 0.15s ease;
+}
+
+.assessment-cost__cta:hover {
+  background: #0891b2;
+}
+
+@media (max-width: 720px) {
+  .assessment-cost {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .assessment-cost__cta {
+    justify-content: center;
+    margin-top: 8px;
+  }
+}
+
+/* --- Upgraded Recommendation Action Bar --- */
+.assessment-recommendation__eyebrow-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.assessment-recommendation__phase {
+  font-size: 10px;
+  font-weight: 700;
+  color: #059669;
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  padding: 2px 7px;
+  border-radius: 4px;
+}
+
+.assessment-recommendation__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 14px 0 10px;
+}
+
+.assessment-rec-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 650;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #1e293b;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.assessment-rec-btn:hover {
+  background: #f8fafc;
+  border-color: #94a3b8;
+}
+
+.assessment-rec-btn.is-primary {
+  background: #0b2033;
+  color: #ffffff;
+  border-color: #0b2033;
+  font-weight: 700;
+}
+
+.assessment-rec-btn.is-primary:hover {
+  background: #0e7490;
+  border-color: #0e7490;
+}
+
+/* ==========================================================================
+   AI PLATFORM (HOME) COMPONENT STYLES
+   ========================================================================== */
+
+/* Basin Quick Launcher */
+.hydro-showcase-launcher {
+  background: #ffffff;
+  border: 1px solid #dbe4ee;
+  border-radius: 14px;
+  padding: 24px;
+  margin-bottom: 24px;
+}
+
+.hydro-showcase-launcher__header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.hydro-showcase-launcher__header h3 {
+  margin: 4px 0 0;
+  font-size: 18px;
+  color: #0f172a;
+}
+
+.hydro-showcase-launcher__header p {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: #475569;
+}
+
+.hydro-basin-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 12px;
+}
+
+.hydro-basin-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 14px 16px;
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  cursor: pointer;
+  text-align: left;
+  transition: all 0.18s ease;
+}
+
+.hydro-basin-card:hover {
+  border-color: #0e7490;
+  background: #ffffff;
+  box-shadow: 0 4px 14px rgba(14, 116, 144, 0.08);
+  transform: translateY(-2px);
+}
+
+.hydro-basin-card__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.hydro-basin-card__top strong {
+  font-size: 13.5px;
+  color: #0f172a;
+}
+
+.hydro-basin-card__coords {
+  font-size: 10.5px;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: #0e7490;
+  background: #e0f2fe;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+
+.hydro-basin-card p {
+  font-size: 11.5px;
+  color: #475569;
+  line-height: 1.45;
+  margin: 0 0 10px;
+}
+
+.hydro-basin-card__action {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #0e7490;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* Telemetry Invariants Ribbon */
+.hydro-telemetry-ribbon {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 14px;
+  margin-bottom: 24px;
+}
+
+.hydro-telemetry-item {
+  background: #ffffff;
+  border: 1px solid #dbe4ee;
+  border-radius: 10px;
+  padding: 14px 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.hydro-telemetry-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 9px;
+  background: #e0f2fe;
+  color: #0369a1;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.hydro-telemetry-item strong {
+  display: block;
+  font-size: 17px;
+  font-weight: 800;
+  color: #0f172a;
+  font-family: var(--font-display);
+}
+
+.hydro-telemetry-item span {
+  display: block;
+  font-size: 11px;
+  color: #64748b;
+  margin-top: 1px;
+}
+
+/* Workflow Steps */
+.hydro-workflow-section {
+  background: #ffffff;
+  border: 1px solid #dbe4ee;
+  border-radius: 14px;
+  padding: 26px;
+  margin-top: 24px;
+}
+
+.hydro-workflow-section h3 {
+  margin: 0 0 6px;
+  font-size: 18px;
+  color: #0f172a;
+}
+
+.hydro-workflow-section p {
+  margin: 0 0 20px;
+  font-size: 13.5px;
+  color: #475569;
+}
+
+.hydro-workflow-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 16px;
+}
+
+.hydro-workflow-step {
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 16px;
+  background: #f8fafc;
+}
+
+.hydro-workflow-num {
+  font-family: var(--font-mono);
+  font-weight: 800;
+  font-size: 12px;
+  color: #0e7490;
+  background: #e0f2fe;
+  padding: 3px 8px;
+  border-radius: 5px;
+  display: inline-block;
+  margin-bottom: 8px;
+}
+
+.hydro-workflow-step h4 {
+  margin: 0 0 6px;
+  font-size: 14px;
+  color: #0f172a;
+}
+
+.hydro-workflow-step p {
+  margin: 0;
+  font-size: 12px;
+  color: #64748b;
+  line-height: 1.5;
+}
+
+/* Water Body & Micro-Parcel Cards */
+.assessment-waterbody-card {
+  padding: 14px 16px;
+  border-radius: 10px;
+  border: 1px solid #7dd3fc;
+  background: #f0f9ff;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.assessment-waterbody-card.is-offshore {
+  border-color: #0284c7;
+  background: #e0f2fe;
+}
+
+.assessment-waterbody-card__title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #0369a1;
+}
+
+.assessment-waterbody-card__body {
+  font-size: 12px;
+  color: #0f172a;
+  line-height: 1.55;
+}
+
+.assessment-parcel-card {
+  padding: 14px 16px;
+  border-radius: 10px;
+  border: 1px solid #dbe4ee;
+  background: #ffffff;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.assessment-parcel-card__title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #0e7490;
+}
+
+.assessment-parcel-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.assessment-parcel-item {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 7px;
+  padding: 8px 10px;
+}
+
+.assessment-parcel-item span {
+  display: block;
+  font-size: 10px;
+  font-weight: 700;
+  color: #64748b;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.assessment-parcel-item strong {
+  display: block;
+  font-size: 12.5px;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: #0f172a;
   margin-top: 2px;
 }

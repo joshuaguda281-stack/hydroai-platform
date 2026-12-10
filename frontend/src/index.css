@@ -1,21 +1,26 @@
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Manrope:wght@400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap');
 
 :root {
-  font-family: 'DM Sans', Inter, system-ui, sans-serif;
-  color: #172b3d;
-  background: #edf2f6;
+  --font-display: 'Plus Jakarta Sans', 'DM Sans', system-ui, sans-serif;
+  --font-sans: 'DM Sans', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+  font-family: var(--font-sans);
+  color: #0f172a;
+  background: #f1f5f9;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 
-  --hydro-navy: #102c43;
-  --hydro-deep: #0b2033;
-  --hydro-teal: #0e8799;
-  --hydro-cyan: #38b8c7;
-  --hydro-muted: #718397;
-  --hydro-border: #dce5ec;
+  --hydro-navy: #0b2033;
+  --hydro-deep: #071626;
+  --hydro-teal: #0e7490;
+  --hydro-cyan: #06b6d4;
+  --hydro-muted: #64748b;
+  --hydro-border: #dbe4ee;
   --hydro-surface: #ffffff;
+  --hydro-panel: #f8fafc;
 }
 
 * {
@@ -34,6 +39,8 @@ body,
 body {
   min-height: 100vh;
   overflow-x: hidden;
+  background: #f1f5f9;
+  color: #0f172a;
 }
 
 #root {
@@ -60,19 +67,26 @@ h3,
 h4,
 h5,
 h6 {
-  font-family: 'Manrope', 'DM Sans', sans-serif;
+  font-family: var(--font-display);
+  letter-spacing: -0.02em;
 }
 
 p {
   margin-top: 0;
 }
 
+.mono-tabular,
+.font-mono-tabular {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
 .leaflet-container {
-  font-family: 'DM Sans', sans-serif;
+  font-family: var(--font-sans);
   z-index: 1;
 }
 
 ::selection {
   color: #ffffff;
-  background: #087e91;
+  background: #0e7490;
 }

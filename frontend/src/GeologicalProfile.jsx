@@ -1,4 +1,5 @@
 import React from "react";
+import { Layers } from "lucide-react";
 
 const layerClasses = [
   "geology-layer--surface",
@@ -40,7 +41,9 @@ export default function GeologicalProfile({
     <section className="geology-panel">
       <header className="geology-panel__header">
         <div className="geology-panel__heading">
-          <div className="geology-panel__icon">🌍</div>
+          <div className="geology-panel__icon" style={{ color: "#0e7490" }}>
+            <Layers size={22} />
+          </div>
           <div>
             <span className="geology-panel__eyebrow">
               SUBSURFACE INTELLIGENCE
@@ -62,6 +65,19 @@ export default function GeologicalProfile({
           Conceptual profile
         </span>
       </header>
+
+      {!isOpenWater && (
+        <figure className="geology-cutaway-figure" style={{ margin: "0 0 16px" }}>
+          <img
+            src="/images/aquifer-cross-section.jpg"
+            alt="Conceptual East African volcanic and fractured aquifer cross-section"
+            referrerPolicy="no-referrer"
+          />
+          <figcaption>
+            Conceptual hydrogeological cutaway: weathered overburden, perched clay lens, fractured volcanic aquifer horizon, and deeper basement bedrock.
+          </figcaption>
+        </figure>
+      )}
 
       <div className="geology-panel__body">
         <div className="geology-panel__visual">
@@ -87,19 +103,19 @@ export default function GeologicalProfile({
                     minHeight: `${proportionalHeight}px`,
                   }}
                 >
-                  <span className="geology-column__index">
+                  <span className="geology-column__index mono-tabular">
                     {String(index + 1).padStart(2, "0")}
                   </span>
                   <strong>
                     {index === 0 ? "SURFACE ZONE" : "DEEPER ZONE"}
                   </strong>
-                  <span>{item.depth_span_label}</span>
+                  <span className="mono-tabular">{item.depth_span_label}</span>
                 </div>
               );
             })}
           </div>
 
-          <div className="geology-panel__scale-note">
+          <div className="geology-panel__scale-note mono-tabular">
             <span>0 m</span>
             <span>Conceptual depth sequence</span>
           </div>
@@ -119,13 +135,13 @@ export default function GeologicalProfile({
             >
               <div className="geology-layer-card__top">
                 <div>
-                  <span className="geology-layer-card__number">
+                  <span className="geology-layer-card__number mono-tabular">
                     LAYER {String(index + 1).padStart(2, "0")}
                   </span>
                   <h4>{item.zone_name}</h4>
                 </div>
 
-                <span className="geology-layer-card__depth">
+                <span className="geology-layer-card__depth mono-tabular">
                   {item.depth_span_label}
                 </span>
               </div>
@@ -152,8 +168,8 @@ export default function GeologicalProfile({
       {!isOpenWater && referenceLayers.length > 0 && (
         <details className="geology-reference">
           <summary>
-            Educational Earth structure
-            <span>{referenceLayers.length} reference zones</span>
+            Earth crust reference architecture
+            <span className="mono-tabular">{referenceLayers.length} reference zones</span>
           </summary>
 
           <div className="geology-reference__grid">
@@ -163,7 +179,7 @@ export default function GeologicalProfile({
                 className="geology-reference__item"
               >
                 <h4>{item.zone_name}</h4>
-                <span>{item.depth_span_label}</span>
+                <span className="mono-tabular">{item.depth_span_label}</span>
                 <p>{item.composition}</p>
                 <p>{item.physical_state}</p>
               </article>

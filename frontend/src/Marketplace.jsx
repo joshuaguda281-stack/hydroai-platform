@@ -9,18 +9,21 @@ import {
   Droplets,
   FileCheck2,
   MapPin,
-  Plus,
   Search,
   ShieldAlert,
   ShieldCheck,
   SlidersHorizontal,
-  Trash2,
   Wrench,
 } from "lucide-react";
 import "./marketplace.css";
-import { getApiBaseUrl } from "./apiConfig.js";
-
-const API_BASE_URL = getApiBaseUrl();
+import {
+  createMyProviderProfile,
+  createQuoteRequestInFirestore,
+  fetchMyProviderProfile,
+  fetchUserQuotesFromFirestore,
+  signInWithGoogleRole,
+  updateQuoteStatusInFirestore,
+} from "./firestoreData.js";
 
 const demoProviders = [
   {
@@ -84,29 +87,6 @@ const demoProviders = [
   },
 ];
 
-const initialProviderServices = [
-  {
-    name: "Borehole drilling",
-    detail: "DTH & mud-rotary drilling with steel/uPVC casing",
-    price: "From KSh 5,900 / m",
-  },
-  {
-    name: "Hydrogeological survey",
-    detail: "1D VES resistivity survey & WRA-compliant report",
-    price: "KSh 50,000 – 65,000",
-  },
-  {
-    name: "Pump installation",
-    detail: "Solar and electric submersible pumps with control panel",
-    price: "Request a quote",
-  },
-  {
-    name: "Test pumping",
-    detail: "24–72 hr step & constant-rate yield test + water lab analysis",
-    price: "From KSh 22,000",
-  },
-];
-
 const defaultPermitChecklist = [
   {
     id: "hydro_survey",
@@ -160,63 +140,20 @@ function normalizeQuoteRecord(item) {
   };
 }
 
-export async function fetchQuoteRequests(baseUrl = API_BASE_URL) {
-  const response = await fetch(`${baseUrl}/quotes`, {
-    method: "GET",
-    credentials: "include",
-    headers: { Accept: "application/json" },
-  });
-  const data = await response.json();
-  if (!response.ok) {
-    throw new Error(data.detail || `Failed to load quotes (HTTP ${response.status}).`);
-  }
+export async function fetchQuoteRequests(user) {
+  if (!user?.uid) return [];
+  const data = await fetchUserQuotesFromFirestore(user);
   return Array.isArray(data) ? data.map(normalizeQuoteRecord) : [];
 }
 
-export async function submitQuoteRequestToApi(payload, baseUrl = API_BASE_URL) {
-  const response = await fetch(`${baseUrl}/quotes`, {
-    method: "POST",
-    credentials: "include",
-    headers: {
-      "Content-Type": "application/json",
-      Accept: "application/json",
-    },
-    body: JSON.stringify(payload),
-  });
-  const data = await response.json();
-  if (!response.ok) {
-    const error = new Error(
-      data.detail || `Failed to submit quote (HTTP ${response.status}).`
-    );
-    error.status = response.status;
-    throw error;
-  }
-  return normalizeQuoteRecord(data);
+export async function submitQuoteRequestToApi(payload, user) {
+  const created = await createQuoteRequestInFirestore(user, payload);
+  return normalizeQuoteRecord(created);
 }
 
-export async function updateQuoteStatusOnApi(
-  quoteId,
-  statusValue,
-  extra = {},
-  baseUrl = API_BASE_URL
-) {
-  const response = await fetch(`${baseUrl}/quotes/${quoteId}/status`, {
-    method: "PATCH",
-    credentials: "include",
-    headers: {
-      "Content-Type": "application/json",
-      Accept: "application/json",
-    },
-    body: JSON.stringify({
-      status: statusValue,
-      ...extra,
-    }),
-  });
-  const data = await response.json();
-  if (!response.ok) {
-    throw new Error(data.detail || `Failed to update quote status (HTTP ${response.status}).`);
-  }
-  return normalizeQuoteRecord(data);
+export async function updateQuoteStatusOnApi(quoteId, statusValue, extra = {}) {
+  const updated = await updateQuoteStatusInFirestore(quoteId, statusValue, extra);
+  return normalizeQuoteRecord(updated);
 }
 
 export function ProviderDirectory({
@@ -225,7 +162,7 @@ export function ProviderDirectory({
   estimatedDepthM = 120,
   coords = { lat: -1.2921, lng: 36.8219 },
   siteReport = null,
-  apiBaseUrl = API_BASE_URL,
+  accountUser = null,
 }) {
   const [availability, setAvailability] = useState("all");
   const [serviceFilter, setServiceFilter] = useState("all");
@@ -301,32 +238,34 @@ export function ProviderDirectory({
         : {},
     };
 
+    if (!accountUser?.uid || accountUser.role !== "customer") {
+      onApply(
+        {
+          ...quoteTarget,
+          requestDetails: {
+            targetDepthM: depthInt,
+            waterUse,
+            includePermits,
+            estimatedDrillingKes: estCost,
+            notes: siteNotes.trim(),
+          },
+        },
+        null,
+        apiPayload
+      );
+      setQuoteTarget(null);
+      setSubmittingQuote(false);
+      return;
+    }
+
     try {
-      const savedQuote = await submitQuoteRequestToApi(apiPayload, apiBaseUrl);
+      const savedQuote = await submitQuoteRequestToApi(apiPayload, accountUser);
       onApply(savedQuote.provider, savedQuote);
       setQuoteTarget(null);
     } catch (err) {
-      if (err instanceof Error && err.status === 401) {
-        onApply(
-          {
-            ...quoteTarget,
-            requestDetails: {
-              targetDepthM: depthInt,
-              waterUse,
-              includePermits,
-              estimatedDrillingKes: estCost,
-              notes: siteNotes.trim(),
-            },
-          },
-          null,
-          apiPayload
-        );
-        setQuoteTarget(null);
-      } else {
-        setQuoteError(
-          err instanceof Error ? err.message : "Could not submit quote request."
-        );
-      }
+      setQuoteError(
+        err instanceof Error ? err.message : "Could not submit quote request."
+      );
     } finally {
       setSubmittingQuote(false);
     }
@@ -334,10 +273,25 @@ export function ProviderDirectory({
 
   return (
     <section className="marketplace-section" aria-labelledby="driller-list-title">
+      <div className="provider-hero-banner">
+        <img
+          src="/images/drilling-rig-operation.jpg"
+          alt="Rotary and DTH borehole drilling rig operating in Kenya"
+          referrerPolicy="no-referrer"
+        />
+        <div className="provider-hero-banner__overlay">
+          <span>WRA &amp; NCA LICENSED NETWORK</span>
+          <strong>Find a Qualified Drilling Contractor</strong>
+          <small>
+            Est. site target depth: <span className="mono-tabular">{estimatedDepthM} m</span> · Compare per-metre drilling, casing, and survey quotes.
+          </small>
+        </div>
+      </div>
+
       <div className="marketplace-heading">
         <div>
           <span className="eyebrow">DRILLING COMPANIES</span>
-          <h2 id="driller-list-title">Find a driller for your site</h2>
+          <h2 id="driller-list-title">Contractors near {area}</h2>
           <p className="marketplace-subtitle">
             Compare WRA-licensed drillers near {area}. Request itemized drilling, casing, and survey quotes.
           </p>
@@ -466,8 +420,8 @@ export function ProviderDirectory({
               </div>
             </div>
             <div className="provider-action">
-              <span className="provider-price">{priceLabel(provider.price)}</span>
-              <span className="provider-rating">
+              <span className="provider-price mono-tabular">{priceLabel(provider.price)}</span>
+              <span className="provider-rating mono-tabular">
                 ★ {provider.rating} <small>({provider.reviews})</small>
               </span>
               <button
@@ -621,29 +575,28 @@ export function MarketplaceWorkspace({
   onApplicationStatusChange,
   area,
   user,
-  apiBaseUrl = API_BASE_URL,
 }) {
   const isProvider = view === "provider";
   const [loadingQuotes, setLoadingQuotes] = useState(false);
   const [quotesError, setQuotesError] = useState("");
 
   const loadQuotes = useCallback(async () => {
-    if (!user) return;
+    if (!user?.uid) return;
     setLoadingQuotes(true);
     setQuotesError("");
     try {
-      const items = await fetchQuoteRequests(apiBaseUrl);
+      const items = await fetchQuoteRequests(user);
       if (typeof onApplicationsLoaded === "function") {
         onApplicationsLoaded(items);
       }
     } catch (err) {
       setQuotesError(
-        err instanceof Error ? err.message : "Could not load quote requests from /quotes."
+        err instanceof Error ? err.message : "Could not load quote requests."
       );
     } finally {
       setLoadingQuotes(false);
     }
-  }, [apiBaseUrl, onApplicationsLoaded, user]);
+  }, [onApplicationsLoaded, user]);
 
   useEffect(() => {
     loadQuotes();
@@ -652,12 +605,7 @@ export function MarketplaceWorkspace({
   const handleStatusUpdate = async (applicationId, nextStatus) => {
     setQuotesError("");
     try {
-      const updated = await updateQuoteStatusOnApi(
-        applicationId,
-        nextStatus,
-        {},
-        apiBaseUrl
-      );
+      const updated = await updateQuoteStatusOnApi(applicationId, nextStatus, {});
       if (typeof onApplicationStatusChange === "function") {
         onApplicationStatusChange(applicationId, updated.status, updated);
       }
@@ -716,7 +664,6 @@ export function MarketplaceWorkspace({
           applications={applications}
           onApplicationStatusChange={handleStatusUpdate}
           user={user}
-          apiBaseUrl={apiBaseUrl}
           onProfileCreated={loadQuotes}
         />
       ) : (
@@ -883,7 +830,6 @@ function ProviderDashboard({
   applications,
   onApplicationStatusChange,
   user,
-  apiBaseUrl,
   onProfileCreated,
 }) {
   const [profile, setProfile] = useState(null);
@@ -907,29 +853,22 @@ function ProviderDashboard({
     let active = true;
 
     async function loadProfile() {
+      if (!user?.uid) {
+        if (active) setLoadingProfile(false);
+        return;
+      }
       setLoadingProfile(true);
       setProfileError("");
 
       try {
-        const response = await fetch(`${apiBaseUrl}/providers/me`, {
-          credentials: "include",
-        });
-
-        const data = await response.json().catch(() => ({}));
-
-        if (!response.ok) {
-          throw new Error(
-            data.detail || "Could not load your provider profile."
-          );
-        }
-
+        const loaded = await fetchMyProviderProfile(user.uid);
         if (active) {
-          setProfile(data.profile || null);
+          setProfile(loaded || null);
         }
       } catch (error) {
         if (active) {
           setProfileError(
-            error.message || "Could not connect to provider profile service."
+            error.message || "Could not load your provider profile."
           );
         }
       } finally {
@@ -942,7 +881,7 @@ function ProviderDashboard({
     return () => {
       active = false;
     };
-  }, [apiBaseUrl]);
+  }, [user?.uid]);
 
   const updateField = (event) => {
     const { name, value } = event.target;
@@ -971,23 +910,9 @@ function ProviderDashboard({
     }
 
     try {
-      const response = await fetch(`${apiBaseUrl}/providers/profile`, {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-
-      const data = await response.json().catch(() => ({}));
-
-      if (!response.ok) {
-        throw new Error(
-          data.detail || "Could not create your provider profile."
-        );
-      }
-
-      setProfile(data.profile);
-      setProfileMessage(data.message || "Provider profile created.");
+      const created = await createMyProviderProfile(user.uid, payload);
+      setProfile(created);
+      setProfileMessage("Provider profile created. It is pending verification.");
 
       if (typeof onProfileCreated === "function") {
         await onProfileCreated();
@@ -1349,45 +1274,26 @@ function ProviderDashboard({
 export function AccountDialog({
   mode,
   defaultRole,
-  apiBaseUrl,
   onSuccess,
   onClose,
 }) {
   const [formMode, setFormMode] = useState(mode);
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [role, setRole] = useState(defaultRole);
+  const [role, setRole] = useState(defaultRole || "customer");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
 
-  const handleSubmit = async (event) => {
+  const handleGoogleSignIn = async (event) => {
     event.preventDefault();
     setSubmitting(true);
     setError("");
-    const body =
-      formMode === "signup"
-        ? { name, email, password, role }
-        : { email, password };
-
     try {
-      const response = await fetch(`${apiBaseUrl}/auth/${formMode}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify(body),
-      });
-      const result = await response.json();
-      if (!response.ok) {
-        throw new Error(result.detail || "Account request failed.");
-      }
-      setPassword("");
-      onSuccess(result.user);
+      const user = await signInWithGoogleRole(role);
+      onSuccess(user);
     } catch (requestError) {
       setError(
         requestError instanceof Error
           ? requestError.message
-          : "Could not connect to the account service."
+          : "Google sign-in could not be completed."
       );
     } finally {
       setSubmitting(false);
@@ -1422,59 +1328,19 @@ export function AccountDialog({
         </h2>
         <p>
           {formMode === "signup"
-            ? "Sign up to request drilling quotes or manage your drilling services."
-            : "Sign in to continue to your customer or driller dashboard."}
+            ? "Continue with Google to request drilling quotes or manage your drilling services."
+            : "Sign in with Google to access your customer or driller portal."}
         </p>
-        <form className="account-form" onSubmit={handleSubmit}>
-          {formMode === "signup" && (
-            <>
-              <label>
-                {role === "provider" ? "Company or contact name" : "Full name"}
-                <input
-                  autoComplete="name"
-                  maxLength={100}
-                  onChange={(event) => setName(event.target.value)}
-                  required
-                  value={name}
-                />
-              </label>
-              <label>
-                Account type
-                <select
-                  value={role}
-                  onChange={(event) => setRole(event.target.value)}
-                >
-                  <option value="customer">Customer</option>
-                  <option value="provider">Drilling company</option>
-                </select>
-              </label>
-            </>
-          )}
+        <form className="account-form" onSubmit={handleGoogleSignIn}>
           <label>
-            Email address
-            <input
-              autoComplete="email"
-              onChange={(event) => setEmail(event.target.value)}
-              required
-              type="email"
-              value={email}
-            />
-          </label>
-          <label>
-            Password
-            <input
-              autoComplete={
-                formMode === "signup" ? "new-password" : "current-password"
-              }
-              minLength={formMode === "signup" ? 12 : 1}
-              onChange={(event) => setPassword(event.target.value)}
-              required
-              type="password"
-              value={password}
-            />
-            {formMode === "signup" && (
-              <span className="password-help">Use at least 12 characters.</span>
-            )}
+            Account type
+            <select
+              value={role}
+              onChange={(event) => setRole(event.target.value)}
+            >
+              <option value="customer">Customer</option>
+              <option value="provider">Drilling company</option>
+            </select>
           </label>
           {error && (
             <p className="account-error" role="alert">
@@ -1486,11 +1352,7 @@ export function AccountDialog({
             className="apply-button dialog-action"
             disabled={submitting}
           >
-            {submitting
-              ? "Please wait..."
-              : formMode === "signup"
-              ? "Create account"
-              : "Sign in"}
+            {submitting ? "Signing in with Google..." : "Continue with Google"}
           </button>
         </form>
         <p className="account-switch">

@@ -1,187 +1,6 @@
-.counter {
-  font-size: 16px;
-  padding: 5px 10px;
-  border-radius: 5px;
-  color: var(--accent);
-  background: var(--accent-bg);
-  border: 2px solid transparent;
-  transition: border-color 0.3s;
-  margin-bottom: 24px;
-
-  &:hover {
-    border-color: var(--accent-border);
-  }
-  &:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
-  }
-}
-
-.hero {
-  position: relative;
-
-  .base,
-  .framework,
-  .vite {
-    inset-inline: 0;
-    margin: 0 auto;
-  }
-
-  .base {
-    width: 170px;
-    position: relative;
-    z-index: 0;
-  }
-
-  .framework,
-  .vite {
-    position: absolute;
-  }
-
-  .framework {
-    z-index: 1;
-    top: 34px;
-    height: 28px;
-    transform: perspective(2000px) rotateZ(300deg) rotateX(44deg) rotateY(39deg)
-      scale(1.4);
-  }
-
-  .vite {
-    z-index: 0;
-    top: 107px;
-    height: 26px;
-    width: auto;
-    transform: perspective(2000px) rotateZ(300deg) rotateX(40deg) rotateY(39deg)
-      scale(0.8);
-  }
-}
-
-#center {
-  display: flex;
-  flex-direction: column;
-  gap: 25px;
-  place-content: center;
-  place-items: center;
-  flex-grow: 1;
-
-  @media (max-width: 1024px) {
-    padding: 32px 20px 24px;
-    gap: 18px;
-  }
-}
-
-#next-steps {
-  display: flex;
-  border-top: 1px solid var(--border);
-  text-align: left;
-
-  & > div {
-    flex: 1 1 0;
-    padding: 32px;
-    @media (max-width: 1024px) {
-      padding: 24px 20px;
-    }
-  }
-
-  .icon {
-    margin-bottom: 16px;
-    width: 22px;
-    height: 22px;
-  }
-
-  @media (max-width: 1024px) {
-    flex-direction: column;
-    text-align: center;
-  }
-}
-
-#docs {
-  border-right: 1px solid var(--border);
-
-  @media (max-width: 1024px) {
-    border-right: none;
-    border-bottom: 1px solid var(--border);
-  }
-}
-
-#next-steps ul {
-  list-style: none;
-  padding: 0;
-  display: flex;
-  gap: 8px;
-  margin: 32px 0 0;
-
-  .logo {
-    height: 18px;
-  }
-
-  a {
-    color: var(--text-h);
-    font-size: 16px;
-    border-radius: 6px;
-    background: var(--social-bg);
-    display: flex;
-    padding: 6px 12px;
-    align-items: center;
-    gap: 8px;
-    text-decoration: none;
-    transition: box-shadow 0.3s;
-
-    &:hover {
-      box-shadow: var(--shadow);
-    }
-    .button-icon {
-      height: 18px;
-      width: 18px;
-    }
-  }
-
-  @media (max-width: 1024px) {
-    margin-top: 20px;
-    flex-wrap: wrap;
-    justify-content: center;
-
-    li {
-      flex: 1 1 calc(50% - 8px);
-    }
-
-    a {
-      width: 100%;
-      justify-content: center;
-      box-sizing: border-box;
-    }
-  }
-}
-
-#spacer {
-  height: 88px;
-  border-top: 1px solid var(--border);
-  @media (max-width: 1024px) {
-    height: 48px;
-  }
-}
-
-.ticks {
-  position: relative;
-  width: 100%;
-
-  &::before,
-  &::after {
-    content: '';
-    position: absolute;
-    top: -4.5px;
-    border: 5px solid transparent;
-  }
-
-  &::before {
-    left: 0;
-    border-left-color: var(--border);
-  }
-  &::after {
-    right: 0;
-    border-right-color: var(--border);
-  }
-}
+/* =========================================
+   HYDROAI — CONSOLIDATED REPORT & WORKSPACE
+========================================= */
 
 /* =========================================
    HYDROAI — CONSOLIDATED REPORT QUALITY
@@ -1653,97 +1472,7 @@
   }
 }
 
-/* HYDROAI APPLICATION SHELL */
-
-#root > div {
-  width: 100%;
-  min-height: 100vh;
-}
-
-#root > div > aside {
-  background: #f4f7fa !important;
-  border-right: 1px solid #dce5ec !important;
-  padding: 20px !important;
-  gap: 16px !important;
-  scrollbar-width: thin;
-  scrollbar-color: #b8c9d5 transparent;
-}
-
-#root > div > aside > header {
-  padding: 4px 0 17px !important;
-  border-bottom: 1px solid #dce5ec !important;
-}
-
-#root > div > aside > header > div {
-  gap: 11px !important;
-}
-
-#root > div > aside > header svg {
-  width: 37px;
-  height: 37px;
-  padding: 8px;
-  color: #a5f3fc !important;
-  background: #123b52;
-  border-radius: 11px;
-}
-
-#root > div > aside > header h1 {
-  color: #102c43 !important;
-  font-family: 'Manrope', sans-serif !important;
-  font-size: 19px !important;
-  font-weight: 800 !important;
-  letter-spacing: -0.6px;
-  margin: 0 !important;
-}
-
-#root > div > aside > header p {
-  margin-top: 9px !important;
-  color: #64788a !important;
-  font-size: 11px !important;
-  line-height: 1.65 !important;
-}
-
-/* PRIMARY NAVIGATION */
-
-.portal-nav {
-  display: grid !important;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 7px !important;
-  padding: 5px;
-  border: 1px solid #dce5ec;
-  border-radius: 11px;
-  background: #eaf0f5;
-}
-
-.portal-nav button {
-  min-height: 39px;
-  padding: 9px 10px !important;
-  border: 1px solid transparent !important;
-  border-radius: 8px !important;
-  background: transparent !important;
-  color: #52677a !important;
-  font-size: 11px !important;
-  font-weight: 700 !important;
-  transition: background 160ms ease, color 160ms ease, box-shadow 160ms ease;
-}
-
-.portal-nav button:hover {
-  color: #123b52 !important;
-  background: #ffffff !important;
-}
-
-.portal-nav button.portal-nav-active {
-  color: #ffffff !important;
-  background: #123b52 !important;
-  border-color: #123b52 !important;
-  box-shadow: 0 2px 5px rgba(16, 44, 67, 0.16);
-}
-
-/* MAP WORKSPACE */
-
-#root > div > main {
-  background: #dce6ed;
-}
+/* LEAFLET CONTROLS & POPUPS */
 
 .leaflet-container {
   background: #e5edf2;
@@ -1772,45 +1501,21 @@
 
 .leaflet-popup-content {
   font-size: 12px;
-  line-height: 1.6;
-}
-
-/* RESPONSIVE APPLICATION SHELL */
-
-@media (min-width: 768px) {
-  #root > div > aside {
-    flex: 0 0 475px;
-    max-width: 475px;
-  }
-
-  #root > div > main {
-    min-width: 0;
-  }
-}
-
-@media (max-width: 767px) {
-  #root > div > aside {
-    padding: 14px !important;
-  }
-
-  .portal-nav {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+  line-height: 1.55;
 }
 /* MAP WORKSPACE OVERLAY */
 .map-workspace-overlay {
   position: absolute;
-  left: 20px;
-  bottom: 20px;
+  left: 18px;
+  bottom: 18px;
   z-index: 1000;
-  width: min(340px, calc(100% - 40px));
-  padding: 15px 17px;
-  background: rgba(10, 31, 48, 0.94);
+  width: min(355px, calc(100% - 36px));
+  padding: 14px 16px;
+  background: rgba(11, 32, 51, 0.94);
   color: #fff;
-  border: 1px solid rgba(148, 190, 207, 0.24);
-  border-radius: 13px;
-  box-shadow: 0 10px 35px rgba(7, 24, 39, 0.28);
-  backdrop-filter: blur(14px);
+  border: 1px solid rgba(148, 190, 207, 0.28);
+  border-radius: 11px;
+  backdrop-filter: blur(12px);
 }
 
 .map-workspace-overlay__top {
@@ -1825,65 +1530,57 @@
 .map-workspace-overlay__mode {
   display: flex;
   align-items: center;
-  gap: 7px;
-  font-size: 9px;
-  font-weight: 800;
-  letter-spacing: 0.65px;
+  gap: 6px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
 }
 
 .map-workspace-overlay__indicator {
-  color: #75e0c1;
-}
-
-.map-workspace-overlay__indicator span {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #42d6a4;
-  box-shadow: 0 0 10px rgba(66, 214, 164, 0.7);
+  color: #67e8f9;
 }
 
 .map-workspace-overlay__mode {
-  color: #b7c9d7;
+  color: #cbd5e1;
   letter-spacing: 0;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .map-workspace-overlay__coordinates {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 12px;
-  margin-top: 16px;
+  margin-top: 12px;
 }
 
 .map-workspace-overlay__coordinates > div {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 3px;
 }
 
 .map-workspace-overlay__label {
-  color: #8ca6b9;
-  font-size: 8px;
-  font-weight: 800;
-  letter-spacing: 1px;
+  color: #94a3b8;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
 }
 
 .map-workspace-overlay__coordinates strong {
   color: #fff;
-  font-family: 'Manrope', sans-serif;
-  font-size: 17px;
-  font-weight: 800;
+  font-family: var(--font-mono);
+  font-size: 15.5px;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
 
 .map-workspace-overlay p {
-  margin: 13px 0 0;
-  padding-top: 11px;
-  border-top: 1px solid rgba(185, 211, 225, 0.15);
-  color: #b6c8d5;
-  font-size: 10px;
-  line-height: 1.5;
+  margin: 11px 0 0;
+  padding-top: 9px;
+  border-top: 1px solid rgba(185, 211, 225, 0.16);
+  color: #cbd5e1;
+  font-size: 11px;
+  line-height: 1.45;
 }
 
 @media (max-width: 767px) {

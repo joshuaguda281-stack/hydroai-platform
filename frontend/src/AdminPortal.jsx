@@ -14,6 +14,16 @@ import {
   ArrowLeft,
 } from "lucide-react";
 import "./admin.css";
+import {
+  createAdminRecordInFirestore,
+  deleteAdminRecordInFirestore,
+  fetchAdminModelFromFirestore,
+  fetchAdminOverviewFromFirestore,
+  runAdminBulkActionInFirestore,
+  seedSampleHydrogeologyInFirestore,
+  signInWithGoogleRole,
+  updateAdminRecordInFirestore,
+} from "./firestoreData.js";
 
 function renderCellBadge(key, val) {
   if (typeof val === "boolean") {
@@ -44,7 +54,6 @@ function renderCellBadge(key, val) {
 }
 
 export default function AdminPortal({
-  apiBaseUrl = "",
   accountUser,
   onAccountChange,
   onBackToSite,
@@ -60,10 +69,7 @@ export default function AdminPortal({
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [modalState, setModalState] = useState(null); // { mode: 'create'|'edit', values: {}, pkValue }
-
-  // Login gate state if not admin
-  const [loginEmail, setLoginEmail] = useState("admin@hydroai.local");
-  const [loginPassword, setLoginPassword] = useState("");
+  const [confirmDeleteId, setConfirmDeleteId] = useState(null);
   const [loginBusy, setLoginBusy] = useState(false);
 
   const isAdmin = accountUser?.role === "admin";
@@ -73,44 +79,23 @@ export default function AdminPortal({
     setLoading(true);
     setError("");
     try {
-      const res = await fetch(`${apiBaseUrl}/admin-api/overview`, {
-        credentials: "include",
-      });
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        throw new Error(body.detail || `HTTP ${res.status}`);
-      }
-      const data = await res.json();
+      const data = await fetchAdminOverviewFromFirestore();
       setOverview(data);
     } catch (err) {
       setError(err.message || "Could not load admin overview.");
     } finally {
       setLoading(false);
     }
-  }, [apiBaseUrl, isAdmin]);
+  }, [isAdmin]);
 
   const loadModel = useCallback(
     async (modelName, searchTerm = search, activeFilters = filters) => {
       if (!isAdmin || !modelName) return;
       setLoading(true);
       setError("");
+      setConfirmDeleteId(null);
       try {
-        const params = new URLSearchParams();
-        if (searchTerm.trim()) params.set("search", searchTerm.trim());
-        const firstFilter = Object.entries(activeFilters).find(([, v]) => v);
-        if (firstFilter) {
-          params.set("filter_key", firstFilter[0]);
-          params.set("filter_val", firstFilter[1]);
-        }
-        const res = await fetch(
-          `${apiBaseUrl}/admin-api/models/${modelName}?${params.toString()}`,
-          { credentials: "include" }
-        );
-        if (!res.ok) {
-          const body = await res.json().catch(() => ({}));
-          throw new Error(body.detail || `HTTP ${res.status}`);
-        }
-        const data = await res.json();
+        const data = await fetchAdminModelFromFirestore(modelName, searchTerm, activeFilters);
         setModelData(data);
         setSelectedIds([]);
       } catch (err) {
@@ -119,7 +104,7 @@ export default function AdminPortal({
         setLoading(false);
       }
     },
-    [apiBaseUrl, isAdmin, search, filters]
+    [isAdmin, search, filters]
   );
 
   useEffect(() => {
@@ -134,6 +119,7 @@ export default function AdminPortal({
     setFilters({});
     setBulkAction("");
     setNotice("");
+    setConfirmDeleteId(null);
     loadModel(modelName, "", {});
   };
 
@@ -142,20 +128,13 @@ export default function AdminPortal({
     setLoginBusy(true);
     setError("");
     try {
-      const res = await fetch(`${apiBaseUrl}/auth/signin`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify({ email: loginEmail, password: loginPassword }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.detail || "Sign-in failed.");
-      if (data.user?.role !== "admin") {
-        throw new Error("Signed in, but this account does not have admin privileges.");
+      const user = await signInWithGoogleRole("admin");
+      if (user?.role !== "admin") {
+        throw new Error("Signed in, but this Google account does not have admin privileges.");
       }
-      onAccountChange?.(data.user);
+      onAccountChange?.(user);
     } catch (err) {
-      setError(err.message);
+      setError(err instanceof Error ? err.message : "Admin sign-in failed.");
     } finally {
       setLoginBusy(false);
     }
@@ -167,21 +146,11 @@ export default function AdminPortal({
     setLoading(true);
     setError("");
     try {
-      const url =
-        modalState.mode === "create"
-          ? `${apiBaseUrl}/admin-api/models/${selectedModel}`
-          : `${apiBaseUrl}/admin-api/models/${selectedModel}/${encodeURIComponent(
-              modalState.pkValue
-            )}`;
-      const method = modalState.mode === "create" ? "POST" : "PATCH";
-      const res = await fetch(url, {
-        method,
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify({ data: modalState.values }),
-      });
-      const body = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(body.detail || `HTTP ${res.status}`);
+      if (modalState.mode === "create") {
+        await createAdminRecordInFirestore(selectedModel, modalState.values, accountUser);
+      } else {
+        await updateAdminRecordInFirestore(selectedModel, modalState.pkValue, modalState.values, accountUser);
+      }
       setModalState(null);
       setNotice(
         modalState.mode === "create"
@@ -190,29 +159,26 @@ export default function AdminPortal({
       );
       await Promise.all([loadOverview(), loadModel(selectedModel)]);
     } catch (err) {
-      setError(err.message);
+      setError(err.message || "Could not save record.");
     } finally {
       setLoading(false);
     }
   };
 
   const handleDeleteRecord = async (pkVal) => {
-    if (!window.confirm(`Delete ${selectedModel} #${pkVal}? This action is audited.`)) {
+    if (confirmDeleteId !== pkVal) {
+      setConfirmDeleteId(pkVal);
       return;
     }
     setLoading(true);
     setError("");
     try {
-      const res = await fetch(
-        `${apiBaseUrl}/admin-api/models/${selectedModel}/${encodeURIComponent(pkVal)}`,
-        { method: "DELETE", credentials: "include" }
-      );
-      const body = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(body.detail || `HTTP ${res.status}`);
+      await deleteAdminRecordInFirestore(selectedModel, pkVal, accountUser);
+      setConfirmDeleteId(null);
       setNotice(`Deleted record ${pkVal}.`);
       await Promise.all([loadOverview(), loadModel(selectedModel)]);
     } catch (err) {
-      setError(err.message);
+      setError(err.message || "Could not delete record.");
     } finally {
       setLoading(false);
     }
@@ -223,19 +189,31 @@ export default function AdminPortal({
     setLoading(true);
     setError("");
     try {
-      const res = await fetch(`${apiBaseUrl}/admin-api/models/${selectedModel}/bulk`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify({ action: bulkAction, ids: selectedIds }),
-      });
-      const body = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(body.detail || `HTTP ${res.status}`);
-      setNotice(`Bulk action '${bulkAction}' applied to ${body.updated} record(s).`);
+      const updated = await runAdminBulkActionInFirestore(
+        selectedModel,
+        bulkAction,
+        selectedIds,
+        accountUser
+      );
+      setNotice(`Bulk action '${bulkAction}' applied to ${updated} record(s).`);
       setBulkAction("");
       await Promise.all([loadOverview(), loadModel(selectedModel)]);
     } catch (err) {
-      setError(err.message);
+      setError(err.message || "Bulk action failed.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSeedSampleData = async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const res = await seedSampleHydrogeologyInFirestore(accountUser);
+      setNotice(res.message);
+      await loadOverview();
+    } catch (err) {
+      setError(err.message || "Could not initialize sample data.");
     } finally {
       setLoading(false);
     }
@@ -248,7 +226,7 @@ export default function AdminPortal({
           <div className="hydro-admin-brand">
             <ShieldCheck size={22} color="#38bdf8" />
             <h2>HydroAI Administration</h2>
-            <span>Django-Style Control Plane</span>
+            <span>Control Plane</span>
           </div>
           {onBackToSite && (
             <button type="button" className="hydro-admin-btn" onClick={onBackToSite}>
@@ -262,8 +240,8 @@ export default function AdminPortal({
             <h3 style={{ margin: 0 }}>Administrator Sign In</h3>
           </div>
           <p style={{ fontSize: 13, color: "#475569", marginBottom: 16 }}>
-            Sign in with a HydroAI administrator account to manage users, boreholes, fault lines,
-            drilling providers, quote requests, AI settings, and audit logs.
+            Sign in with your authorized HydroAI Google administrator account to manage users,
+            boreholes, fault lines, drilling providers, quote requests, platform settings, and audit logs.
           </p>
           {error && (
             <div className="hydro-admin-badge bad" style={{ display: "block", padding: 10, marginBottom: 12, borderRadius: 8 }}>
@@ -271,38 +249,9 @@ export default function AdminPortal({
             </div>
           )}
           <form onSubmit={handleAdminSignIn}>
-            <div className="hydro-admin-field">
-              <label>Admin Email</label>
-              <input
-                type="email"
-                value={loginEmail}
-                onChange={(e) => setLoginEmail(e.target.value)}
-                required
-              />
-            </div>
-            <div className="hydro-admin-field">
-              <label>Password</label>
-              <input
-                type="password"
-                value={loginPassword}
-                onChange={(e) => setLoginPassword(e.target.value)}
-                placeholder="Enter admin password"
-                required
-              />
-            </div>
             <div style={{ display: "flex", gap: 8, marginTop: 14, flexWrap: "wrap" }}>
               <button type="submit" className="hydro-admin-btn primary" disabled={loginBusy}>
-                {loginBusy ? "Signing in..." : "Sign In to Admin"}
-              </button>
-              <button
-                type="button"
-                className="hydro-admin-btn"
-                onClick={() => {
-                  setLoginEmail("admin@hydroai.local");
-                  setLoginPassword("HydroAdmin2026!");
-                }}
-              >
-                Fill Local Demo Admin
+                {loginBusy ? "Signing in..." : "Sign In with Google"}
               </button>
             </div>
           </form>
@@ -327,7 +276,7 @@ export default function AdminPortal({
         <div className="hydro-admin-brand">
           <ShieldCheck size={22} color="#38bdf8" />
           <h2>HydroAI Site Administration</h2>
-          <span>{overview?.storage_mode === "local_sqlite" ? "Local Persistent DB" : "PostgreSQL"}</span>
+          <span>Firestore Database</span>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
           <span style={{ fontSize: 12.5, color: "#bae6fd" }}>
@@ -423,11 +372,18 @@ export default function AdminPortal({
               </div>
 
               <div className="hydro-admin-card">
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12, gap: 8, flexWrap: "wrap" }}>
                   <h3 style={{ margin: 0, fontSize: 16 }}>Model Administration Registry</h3>
-                  <button type="button" className="hydro-admin-btn" onClick={loadOverview}>
-                    <RefreshCw size={14} /> Refresh
-                  </button>
+                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                    {!overview?.is_seeded && (
+                      <button type="button" className="hydro-admin-btn primary" onClick={handleSeedSampleData} disabled={loading}>
+                        <Database size={14} /> Seed Sample Data
+                      </button>
+                    )}
+                    <button type="button" className="hydro-admin-btn" onClick={loadOverview} disabled={loading}>
+                      <RefreshCw size={14} /> Refresh
+                    </button>
+                  </div>
                 </div>
                 <div className="hydro-admin-table-wrap">
                   <table className="hydro-admin-table">
@@ -519,7 +475,7 @@ export default function AdminPortal({
                   >
                     <RefreshCw size={14} /> Refresh
                   </button>
-                  {meta?.editable && (
+                  {meta?.creatable && (
                     <button
                       type="button"
                       className="hydro-admin-btn primary"
@@ -683,6 +639,7 @@ export default function AdminPortal({
                                     onClick={() => handleDeleteRecord(rowId)}
                                   >
                                     <Trash2 size={12} />
+                                    {confirmDeleteId === rowId ? " Confirm?" : ""}
                                   </button>
                                 )}
                               </div>

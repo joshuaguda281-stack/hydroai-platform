@@ -1,22 +1,40 @@
 export function getApiBaseUrl() {
-  if (import.meta.env.VITE_AUTH_API_URL) {
-    return import.meta.env.VITE_AUTH_API_URL.replace(/\/$/, "");
+  const envAuthUrl = (import.meta.env.VITE_AUTH_API_URL || "").trim();
+  if (envAuthUrl && !envAuthUrl.includes("localhost:8000") && !envAuthUrl.includes("127.0.0.1:8000")) {
+    return envAuthUrl.replace(/\/$/, "");
   }
-  if (import.meta.env.VITE_API_URL) {
-    return new URL(import.meta.env.VITE_API_URL).origin;
+  const envApiUrl = (import.meta.env.VITE_API_URL || "").trim();
+  if (envApiUrl && !envApiUrl.includes("localhost:8000") && !envApiUrl.includes("127.0.0.1:8000")) {
+    try {
+      return new URL(envApiUrl).origin;
+    } catch {
+      // Ignore malformed URL and fall back to same-origin
+    }
   }
   if (typeof window !== "undefined") {
     if (window.location.port === "5173") {
-      return `${window.location.protocol}//${window.location.hostname}:8000`;
+      return `${window.location.protocol}//${window.location.hostname}:3000`;
     }
     return window.location.origin;
   }
-  return "http://localhost:8000";
+  return "";
 }
 
 export function getAnalyzeApiUrl() {
-  if (import.meta.env.VITE_API_URL) {
-    return import.meta.env.VITE_API_URL;
+  const envApiUrl = (import.meta.env.VITE_API_URL || "").trim();
+  if (envApiUrl && !envApiUrl.includes("localhost:8000") && !envApiUrl.includes("127.0.0.1:8000")) {
+    return envApiUrl;
   }
-  return `${getApiBaseUrl()}/analyze-site`;
+  const base = getApiBaseUrl();
+  return base ? `${base}/analyze-site` : "/analyze-site";
+}
+
+export function getSpatialLayersUrl() {
+  const base = getApiBaseUrl();
+  return base ? `${base}/spatial-layers` : "/spatial-layers";
+}
+
+export function getGeolocateIpUrl() {
+  const base = getApiBaseUrl();
+  return base ? `${base}/geolocate-ip` : "/geolocate-ip";
 }
