@@ -13,6 +13,14 @@ import {
   predictFeasibility,
 } from "./hydrogeology.js";
 import { hashPassword, verifyPassword } from "./store.js";
+// Default OAuth 2.0 Web client from the platform's Google Cloud project.
+// Google Identity Services works with it once each serving origin is added to
+// the client's Authorized JavaScript origins in Google Cloud Console.
+const DEFAULT_GOOGLE_CLIENT_ID =
+  "295498713842-49uq6itcak4h76diksgr32ck0hgjq2qk.apps.googleusercontent.com";
+function googleClientId() {
+  return (process.env.HYDROAI_GOOGLE_CLIENT_ID || DEFAULT_GOOGLE_CLIENT_ID).trim();
+}
 
 const COOKIE_NAME = "hydroai_session";
 const SESSION_TTL_HOURS = Math.min(
@@ -391,7 +399,7 @@ export function registerRoutes(app, store) {
       status: "ok",
       storage_mode: store.mode,
       database: dbStatus,
-      google_signin_configured: Boolean((process.env.HYDROAI_GOOGLE_CLIENT_ID || "").trim()),
+      google_signin_configured: Boolean(googleClientId()),
       scipy_inversion_enabled: true,
       ml_model_loaded: false,
       dem_available: false,
@@ -691,7 +699,7 @@ export function registerRoutes(app, store) {
   });
 
   authRouter.get("/google/config", (_req, res) => {
-    const clientId = (process.env.HYDROAI_GOOGLE_CLIENT_ID || "").trim();
+    const clientId = googleClientId();
     if (!clientId) {
       return res.status(503).json({
         detail:
@@ -703,7 +711,7 @@ export function registerRoutes(app, store) {
 
   authRouter.post("/google", async (req, res) => {
     try {
-      const clientId = (process.env.HYDROAI_GOOGLE_CLIENT_ID || "").trim();
+      const clientId = googleClientId();
       if (!clientId) {
         return res.status(503).json({ detail: "Google sign-in is not configured on this server." });
       }

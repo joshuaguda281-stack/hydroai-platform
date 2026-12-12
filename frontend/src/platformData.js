@@ -67,6 +67,24 @@ export async function signOutAccount() {
   await apiFetch("/auth/signout", { method: "POST" });
 }
 
+// --- Email/password accounts ------------------------------------------------
+
+export async function signUpWithEmailAccount({ name, email, password, role = "customer" }) {
+  const data = await apiFetch("/auth/signup", {
+    method: "POST",
+    body: JSON.stringify({ name, email, password, role }),
+  });
+  return normalizeProfile(data?.user);
+}
+
+export async function signInWithEmailPassword(email, password) {
+  const data = await apiFetch("/auth/signin", {
+    method: "POST",
+    body: JSON.stringify({ email, password }),
+  });
+  return normalizeProfile(data?.user);
+}
+
 // --- Google sign-in (Google Identity Services + backend session cookie) -----
 
 let gsiScriptPromise = null;

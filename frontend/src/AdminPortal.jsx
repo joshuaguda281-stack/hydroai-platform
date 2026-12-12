@@ -21,6 +21,7 @@ import {
   fetchAdminOverviewFromFirestore,
   runAdminBulkActionInFirestore,
   seedSampleHydrogeologyInFirestore,
+  signInWithEmailPassword,
   signInWithGoogleRole,
   updateAdminRecordInFirestore,
 } from "./platformData.js";
@@ -71,6 +72,8 @@ export default function AdminPortal({
   const [modalState, setModalState] = useState(null); // { mode: 'create'|'edit', values: {}, pkValue }
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
   const [loginBusy, setLoginBusy] = useState(false);
+  const [adminEmail, setAdminEmail] = useState("");
+  const [adminPassword, setAdminPassword] = useState("");
 
   const isAdmin = accountUser?.role === "admin";
 
@@ -123,6 +126,22 @@ export default function AdminPortal({
     loadModel(modelName, "", {});
   };
 
+  const handleAdminEmailSignIn = async (e) => {
+    e.preventDefault();
+    setLoginBusy(true);
+    setError("");
+    try {
+      const user = await signInWithEmailPassword(adminEmail, adminPassword);
+      if (user?.role !== "admin") {
+        throw new Error("Signed in, but this account does not have admin privileges.");
+      }
+      onAccountChange?.(user);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Admin sign-in failed.");
+    } finally {
+      setLoginBusy(false);
+    }
+  };
   const handleAdminSignIn = async (e) => {
     e.preventDefault();
     setLoginBusy(true);
@@ -240,17 +259,55 @@ export default function AdminPortal({
             <h3 style={{ margin: 0 }}>Administrator Sign In</h3>
           </div>
           <p style={{ fontSize: 13, color: "#475569", marginBottom: 16 }}>
-            Sign in with your authorized HydroAI Google administrator account to manage users,
+            Sign in with your administrator email and password to manage users,
             boreholes, fault lines, drilling providers, quote requests, platform settings, and audit logs.
+            Google sign-in is also available for the bootstrap administrator account.
           </p>
           {error && (
             <div className="hydro-admin-badge bad" style={{ display: "block", padding: 10, marginBottom: 12, borderRadius: 8 }}>
               {error}
             </div>
           )}
-          <form onSubmit={handleAdminSignIn}>
+          <form onSubmit={handleAdminEmailSignIn}>
+            <label style={{ display: "block", fontSize: 12, color: "#334155", marginBottom: 10 }}>
+              Administrator email
+              <input
+                type="email"
+                value={adminEmail}
+                autoComplete="email"
+                onChange={(e) => setAdminEmail(e.target.value)}
+                placeholder="admin@hydroai.local"
+                required
+                style={{ display: "block", width: "100%", marginTop: 4, padding: "8px 10px", borderRadius: 8, border: "1px solid #cbd5e1" }}
+              />
+            </label>
+            <label style={{ display: "block", fontSize: 12, color: "#334155", marginBottom: 10 }}>
+              Password
+              <input
+                type="password"
+                value={adminPassword}
+                autoComplete="current-password"
+                onChange={(e) => setAdminPassword(e.target.value)}
+                placeholder="Your password"
+                required
+                minLength={12}
+                style={{ display: "block", width: "100%", marginTop: 4, padding: "8px 10px", borderRadius: 8, border: "1px solid #cbd5e1" }}
+              />
+            </label>
             <div style={{ display: "flex", gap: 8, marginTop: 14, flexWrap: "wrap" }}>
               <button type="submit" className="hydro-admin-btn primary" disabled={loginBusy}>
+                {loginBusy ? "Signing in..." : "Sign in with email"}
+              </button>
+            </div>
+          </form>
+          <div style={{ display: "flex", alignItems: "center", gap: 10, margin: "16px 0 2px", fontSize: 12, color: "#64748b" }}>
+            <span style={{ flex: 1, height: 1, background: "#e2e8f0" }} />
+            or continue with Google (optional)
+            <span style={{ flex: 1, height: 1, background: "#e2e8f0" }} />
+          </div>
+          <form onSubmit={handleAdminSignIn}>
+            <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
+              <button type="submit" className="hydro-admin-btn" disabled={loginBusy}>
                 {loginBusy ? "Signing in..." : "Sign In with Google"}
               </button>
             </div>

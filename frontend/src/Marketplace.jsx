@@ -21,7 +21,9 @@ import {
   createQuoteRequestInFirestore,
   fetchMyProviderProfile,
   fetchUserQuotesFromFirestore,
+  signInWithEmailPassword,
   signInWithGoogleRole,
+  signUpWithEmailAccount,
   updateQuoteStatusInFirestore,
 } from "./platformData.js";
 
@@ -1279,11 +1281,32 @@ export function AccountDialog({
 }) {
   const [formMode, setFormMode] = useState(mode);
   const [role, setRole] = useState(defaultRole || "customer");
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
-
-  const handleGoogleSignIn = async (event) => {
+  const handleEmailSubmit = async (event) => {
     event.preventDefault();
+    setSubmitting(true);
+    setError("");
+    try {
+      const user =
+        formMode === "signup"
+          ? await signUpWithEmailAccount({ name, email, password, role })
+          : await signInWithEmailPassword(email, password);
+      onSuccess(user);
+    } catch (requestError) {
+      setError(
+        requestError instanceof Error
+          ? requestError.message
+          : "Your details could not be submitted."
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+  const handleGoogleSignIn = async () => {
     setSubmitting(true);
     setError("");
     try {
@@ -1299,12 +1322,11 @@ export function AccountDialog({
       setSubmitting(false);
     }
   };
-
   const changeMode = (nextMode) => {
     setFormMode(nextMode);
     setError("");
   };
-
+  const isSignup = formMode === "signup";
   return (
     <div
       className="dialog-backdrop"
@@ -1324,14 +1346,14 @@ export function AccountDialog({
         </div>
         <span className="eyebrow">HYDROAI ACCOUNT</span>
         <h2 id="account-dialog-title">
-          {formMode === "signup" ? "Create your account" : "Welcome back"}
+          {isSignup ? "Create your account" : "Welcome back"}
         </h2>
         <p>
-          {formMode === "signup"
-            ? "Continue with Google to request drilling quotes or manage your drilling services."
-            : "Sign in with Google to access your customer or driller portal."}
+          {isSignup
+            ? "Enter your details to request drilling quotes or manage your drilling services."
+            : "Sign in with your email and password to access your customer or driller portal."}
         </p>
-        <form className="account-form" onSubmit={handleGoogleSignIn}>
+        <form className="account-form" onSubmit={handleEmailSubmit}>
           <label>
             Account type
             <select
@@ -1341,6 +1363,43 @@ export function AccountDialog({
               <option value="customer">Customer</option>
               <option value="provider">Drilling company</option>
             </select>
+          </label>
+          {isSignup && (
+            <label>
+              Full name
+              <input
+                type="text"
+                value={name}
+                autoComplete="name"
+                onChange={(event) => setName(event.target.value)}
+                placeholder="Amina Wanjiku"
+                required
+                minLength={2}
+              />
+            </label>
+          )}
+          <label>
+            Email address
+            <input
+              type="email"
+              value={email}
+              autoComplete="email"
+              onChange={(event) => setEmail(event.target.value)}
+              placeholder="you@example.com"
+              required
+            />
+          </label>
+          <label>
+            Password
+            <input
+              type="password"
+              value={password}
+              autoComplete={isSignup ? "new-password" : "current-password"}
+              onChange={(event) => setPassword(event.target.value)}
+              placeholder={isSignup ? "At least 12 characters" : "Your password"}
+              required
+              minLength={12}
+            />
           </label>
           {error && (
             <p className="account-error" role="alert">
@@ -1352,20 +1411,53 @@ export function AccountDialog({
             className="apply-button dialog-action"
             disabled={submitting}
           >
-            {submitting ? "Signing in with Google..." : "Continue with Google"}
+            {submitting
+              ? isSignup
+                ? "Creating account..."
+                : "Signing in..."
+              : isSignup
+                ? "Create account"
+                : "Sign in with email"}
           </button>
         </form>
+        <div
+          className="account-divider"
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: "10px",
+            margin: "18px 0 2px",
+            fontSize: "12px",
+            color: "#64748b",
+          }}
+        >
+          <span style={{ flex: 1, height: "1px", background: "#e2e8f0" }} />
+          or continue with Google (optional)
+          <span style={{ flex: 1, height: "1px", background: "#e2e8f0" }} />
+        </div>
+        <button
+          type="button"
+          className="text-button"
+          onClick={handleGoogleSignIn}
+          disabled={submitting}
+          style={{
+            width: "100%",
+            marginTop: "10px",
+            border: "1px solid #cbd5e1",
+            borderRadius: "10px",
+            padding: "10px 16px",
+            cursor: "pointer",
+          }}
+        >
+          {submitting ? "Signing in with Google..." : "Continue with Google"}
+        </button>
         <p className="account-switch">
-          {formMode === "signup"
-            ? "Already have an account?"
-            : "New to HydroAI?"}
+          {isSignup ? "Already have an account?" : "New to HydroAI?"}
           <button
             type="button"
-            onClick={() =>
-              changeMode(formMode === "signup" ? "signin" : "signup")
-            }
+            onClick={() => changeMode(isSignup ? "signin" : "signup")}
           >
-            {formMode === "signup" ? "Sign in" : "Sign up"}
+            {isSignup ? "Sign in" : "Sign up"}
           </button>
         </p>
         <button

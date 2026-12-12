@@ -81,19 +81,20 @@ targets `http://localhost:3000` when it detects the Vite port.
 ## Accounts and Google sign-in
 
 Accounts live in the `users` table; sessions are `HttpOnly`, `SameSite=Lax`
-cookies backed by the `auth_sessions` table. Email/password sign-up remains
-available (`POST /auth/signup`, passwords of 12+ characters), and Google
-sign-up/sign-in/sign-out is enabled through Google Identity Services:
+cookies backed by the `auth_sessions` table. The account dialogs collect the
+user's own details (name, email, password of 12+ characters, account type) as
+the primary sign-up/sign-in path, with Google as a second, optional method:
 
-1. In Google Cloud Console, create an OAuth 2.0 **Web application** client.
-2. Under the client's *Authorized JavaScript origins*, add every origin the
-   frontend is served from, for example `http://localhost:8080` and your
-   production origin.
-3. Set `HYDROAI_GOOGLE_CLIENT_ID` (the client ID) in the environment of the
-   Node server (root `.env` for Compose).
-4. The frontend reads the client ID from `GET /auth/google/config`; after the
-   user picks an account, the ID token is verified server-side
-   (`POST /auth/google`) and a session cookie is issued.
+- Email/password: `POST /auth/signup` and `POST /auth/signin` are issued the
+  same session cookie.
+- Google: Google Identity Services button → server-side ID token verification
+  at `POST /auth/google` → session cookie.
+
+The server ships with the platform's Google OAuth 2.0 Web client ID as the
+default for `HYDROAI_GOOGLE_CLIENT_ID`, so the Google option activates as soon
+as each serving origin (for example `http://localhost:8090` and your
+production origin) is listed under that client's *Authorized JavaScript
+origins* in Google Cloud Console → APIs & Services → Credentials.
 
 `HYDROAI_BOOTSTRAP_ADMIN_EMAIL` (default `joshuaguda281@gmail.com`) is
 auto-promoted to the administrator role on its first Google sign-in; the Admin
