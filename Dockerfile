@@ -9,13 +9,12 @@ FROM oven/bun:1-alpine AS builder
 
 WORKDIR /app
 
-# Copy lockfile and workspace manifests for layer-cache efficiency
-COPY bun.lock ./
+# Copy workspace manifests for layer-cache efficiency
 COPY package.json ./
 COPY frontend/package.json ./frontend/
 
-# Install all workspace deps via bun
-RUN bun install --frozen-lockfile
+# Install workspace deps via bun (lockfile updates when manifests change)
+RUN bun install
 
 # Copy full source
 COPY . .

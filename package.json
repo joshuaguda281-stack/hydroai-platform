@@ -14,11 +14,11 @@
     "start": "node server.js"
   },
   "dependencies": {
-    "@firebase/eslint-plugin-security-rules": "^0.0.2",
     "cookie-parser": "^1.4.7",
     "eslint": "^10.16.0",
     "express": "^4.21.2",
-    "firebase": "^13.5.0",
-    "multer": "^1.4.5-lts.2"
+    "google-auth-library": "^9.15.1",
+    "multer": "^1.4.5-lts.2",
+    "pg": "^8.13.1"
   }
 }

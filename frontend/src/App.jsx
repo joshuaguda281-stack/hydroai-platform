@@ -56,13 +56,11 @@ import SiteEngineeringCalculator from "./SiteEngineeringCalculator.jsx";
 import AdminPortal from "./AdminPortal.jsx";
 
 import { getAnalyzeApiUrl, getGeolocateIpUrl, getSpatialLayersUrl } from "./apiConfig.js";
-import { onAuthStateChanged } from "firebase/auth";
-import { auth } from "./firebase.js";
 import {
   fetchPublicSettingsFromFirestore,
-  resolveUserProfileFromAuth,
+  fetchSessionUserProfile,
   signOutAccount,
-} from "./firestoreData.js";
+} from "./platformData.js";
 import "./modern-ui.css";
 
 import markerIcon2x from "leaflet/dist/images/marker-icon-2x.png";
@@ -492,19 +490,13 @@ export default function App() {
 
   useEffect(() => {
     let active = true;
-    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
-      if (!active) return;
-      if (!firebaseUser) {
-        setAccountUser(null);
-        setAuthLoading(false);
-        return;
-      }
-      try {
-        const profile = await resolveUserProfileFromAuth(firebaseUser);
+    fetchSessionUserProfile()
+      .then((profile) => {
         if (active && profile) {
           setAccountUser(profile);
         }
-      } catch (err) {
+      })
+      .catch((err) => {
         if (active) {
           setAccountNotice(
             err instanceof Error
@@ -512,13 +504,12 @@ export default function App() {
               : "Could not load your account profile."
           );
         }
-      } finally {
+      })
+      .finally(() => {
         if (active) setAuthLoading(false);
-      }
-    });
+      });
     return () => {
       active = false;
-      unsubscribe();
     };
   }, []);
 

@@ -5,6 +5,7 @@ import cookieParser from "cookie-parser";
 import express from "express";
 import { registerRoutes } from "./server/routes.js";
 import { createStore } from "./server/store.js";
+import { connectionStringFromEnv, initPostgresStore } from "./server/postgres.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -47,22 +48,49 @@ app.use((req, res, next) => {
 app.use(express.json({ limit: "2mb" }));
 app.use(cookieParser());
 
-const store = createStore();
-registerRoutes(app, store);
-
-const FRONTEND_DIST_DIR = path.join(__dirname, "frontend", "dist");
-
-if (fs.existsSync(FRONTEND_DIST_DIR)) {
-  app.use(express.static(FRONTEND_DIST_DIR));
-  app.get("*", (_req, res) => {
-    const indexPath = path.join(FRONTEND_DIST_DIR, "index.html");
-    if (fs.existsSync(indexPath)) {
-      return res.sendFile(indexPath);
+async function resolveStore() {
+  const connectionString = connectionStringFromEnv();
+  if (connectionString) {
+    try {
+      const store = await initPostgresStore(connectionString);
+      console.log(`HydroAI store: Postgres (${store.mode})`);
+      return store;
+    } catch (err) {
+      console.error(
+        `Postgres store init failed (${err.message}). Falling back to the in-memory store; data will not persist.`
+      );
     }
-    return res.status(404).json({ detail: "Frontend build not found." });
+  } else {
+    console.warn(
+      "DATABASE_URL is not set; running with the in-memory store. Start the Postgres service (docker compose up -d db) to persist data."
+    );
+  }
+  return createStore();
+}
+
+async function main() {
+  const store = await resolveStore();
+  registerRoutes(app, store);
+
+  const FRONTEND_DIST_DIR = path.join(__dirname, "frontend", "dist");
+
+  if (fs.existsSync(FRONTEND_DIST_DIR)) {
+    app.use(express.static(FRONTEND_DIST_DIR));
+    app.get("*", (_req, res) => {
+      const indexPath = path.join(FRONTEND_DIST_DIR, "index.html");
+      if (fs.existsSync(indexPath)) {
+        return res.sendFile(indexPath);
+      }
+      return res.status(404).json({ detail: "Frontend build not found." });
+    });
+  }
+
+  app.listen(PORT, HOST, () => {
+    console.log(`HydroAI server listening on http://${HOST}:${PORT}`);
   });
 }
 
-app.listen(PORT, HOST, () => {
-  console.log(`HydroAI server listening on http://${HOST}:${PORT}`);
+main().catch((err) => {
+  console.error(`Fatal startup error: ${err.stack || err.message}`);
+  process.exit(1);
 });

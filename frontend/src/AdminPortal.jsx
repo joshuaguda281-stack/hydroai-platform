@@ -23,7 +23,7 @@ import {
   seedSampleHydrogeologyInFirestore,
   signInWithGoogleRole,
   updateAdminRecordInFirestore,
-} from "./firestoreData.js";
+} from "./platformData.js";
 
 function renderCellBadge(key, val) {
   if (typeof val === "boolean") {

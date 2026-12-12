@@ -23,7 +23,7 @@ import {
   fetchUserQuotesFromFirestore,
   signInWithGoogleRole,
   updateQuoteStatusInFirestore,
-} from "./firestoreData.js";
+} from "./platformData.js";
 
 const demoProviders = [
   {

@@ -138,71 +138,72 @@ function nowIso() {
   return new Date().toISOString();
 }
 
-export function createStore() {
-  const created = nowIso();
+// --- Seed dataset builders (shared by the in-memory fallback and Postgres) ---
 
-  const users = [
+export function buildSeedUsers(created) {
+  return [
     {
-      id: 1,
       name: "Platform Admin",
       email: "admin@hydroai.local",
       password_hash: hashPassword("HydroAdmin2026!"),
+      google_sub: null,
       role: "admin",
       is_active: true,
       created_at: created,
     },
     {
-      id: 2,
       name: "Amina Wanjiku",
       email: "customer@hydroai.local",
       password_hash: hashPassword("CustomerPass2026!"),
+      google_sub: null,
       role: "customer",
       is_active: true,
       created_at: created,
     },
     {
-      id: 3,
       name: "Rift Valley Drillers Ltd",
       email: "provider@hydroai.local",
       password_hash: hashPassword("ProviderPass2026!"),
+      google_sub: null,
       role: "provider",
       is_active: true,
       created_at: created,
     },
   ];
+}
 
-  const sessions = new Map();
-
+export function buildSeedBoreholes(created) {
   const boreholes = [
-    { id: 1, site_code: "NRB-01", area_name: "Nairobi CBD / Upper Hill", latitude: -1.292, longitude: 36.817, total_depth_m: 195.0, yield_m3_hr: 4.5, is_successful: true, high_fluoride: false, created_at: created },
-    { id: 2, site_code: "NRB-02", area_name: "Kilimani / Westlands", latitude: -1.275, longitude: 36.798, total_depth_m: 180.0, yield_m3_hr: 3.8, is_successful: true, high_fluoride: false, created_at: created },
-    { id: 3, site_code: "NRB-03", area_name: "Karen / Langata", latitude: -1.32, longitude: 36.71, total_depth_m: 145.0, yield_m3_hr: 5.2, is_successful: true, high_fluoride: true, created_at: created },
-    { id: 4, site_code: "KJD-01", area_name: "Kitengela / Athi Plains", latitude: -1.475, longitude: 36.958, total_depth_m: 240.0, yield_m3_hr: 2.4, is_successful: true, high_fluoride: true, created_at: created },
-    { id: 5, site_code: "KJD-02", area_name: "Kajiado Dry Corridor", latitude: -1.852, longitude: 36.782, total_depth_m: 275.0, yield_m3_hr: 0.3, is_successful: false, high_fluoride: true, created_at: created },
-    { id: 6, site_code: "MCK-01", area_name: "Machakos Valley", latitude: -1.517, longitude: 37.263, total_depth_m: 160.0, yield_m3_hr: 3.4, is_successful: true, high_fluoride: false, created_at: created },
-    { id: 7, site_code: "MCK-02", area_name: "Machakos Uplands", latitude: -1.545, longitude: 37.29, total_depth_m: 210.0, yield_m3_hr: 0.4, is_successful: false, high_fluoride: false, created_at: created },
-    { id: 8, site_code: "KSM-01", area_name: "Kisumu Basin", latitude: -0.0917, longitude: 34.768, total_depth_m: 115.0, yield_m3_hr: 6.0, is_successful: true, high_fluoride: false, created_at: created },
-  ];
+    { site_code: "NRB-01", area_name: "Nairobi CBD / Upper Hill", latitude: -1.292, longitude: 36.817, total_depth_m: 195.0, yield_m3_hr: 4.5, is_successful: true, high_fluoride: false },
+    { site_code: "NRB-02", area_name: "Kilimani / Westlands", latitude: -1.275, longitude: 36.798, total_depth_m: 180.0, yield_m3_hr: 3.8, is_successful: true, high_fluoride: false },
+    { site_code: "NRB-03", area_name: "Karen / Langata", latitude: -1.32, longitude: 36.71, total_depth_m: 145.0, yield_m3_hr: 5.2, is_successful: true, high_fluoride: true },
+    { site_code: "KJD-01", area_name: "Kitengela / Athi Plains", latitude: -1.475, longitude: 36.958, total_depth_m: 240.0, yield_m3_hr: 2.4, is_successful: true, high_fluoride: true },
+    { site_code: "KJD-02", area_name: "Kajiado Dry Corridor", latitude: -1.852, longitude: 36.782, total_depth_m: 275.0, yield_m3_hr: 0.3, is_successful: false, high_fluoride: true },
+    { site_code: "MCK-01", area_name: "Machakos Valley", latitude: -1.517, longitude: 37.263, total_depth_m: 160.0, yield_m3_hr: 3.4, is_successful: true, high_fluoride: false },
+    { site_code: "MCK-02", area_name: "Machakos Uplands", latitude: -1.545, longitude: 37.29, total_depth_m: 210.0, yield_m3_hr: 0.4, is_successful: false, high_fluoride: false },
+    { site_code: "KSM-01", area_name: "Kisumu Basin", latitude: -0.0917, longitude: 34.768, total_depth_m: 115.0, yield_m3_hr: 6.0, is_successful: true, high_fluoride: false },
+  ].map((row) => ({ ...row, created_at: created }));
 
   const existingCodes = new Set(boreholes.map((b) => b.site_code));
   for (const row of loadCsvBoreholes()) {
     if (!existingCodes.has(row.site_code)) {
-      boreholes.push({
-        id: boreholes.length + 1,
-        ...row,
-        created_at: created,
-      });
+      boreholes.push({ ...row, created_at: created });
       existingCodes.add(row.site_code);
     }
   }
+  return boreholes;
+}
 
-  const faultLines = [
-    { id: 1, name: "Ngong-Rift Lineament", wkt_geometry: "LINESTRING(36.65 -1.38, 36.88 -1.18)", created_at: created },
-    { id: 2, name: "Kajiado-Athi Fracture Zone", wkt_geometry: "LINESTRING(36.75 -1.85, 37.10 -1.55)", created_at: created },
-    { id: 3, name: "Machakos Basement Shear Zone", wkt_geometry: "LINESTRING(37.15 -1.62, 37.38 -1.42)", created_at: created },
+export function buildSeedFaultLines(created) {
+  return [
+    { name: "Ngong-Rift Lineament", wkt_geometry: "LINESTRING(36.65 -1.38, 36.88 -1.18)", created_at: created },
+    { name: "Kajiado-Athi Fracture Zone", wkt_geometry: "LINESTRING(36.75 -1.85, 37.10 -1.55)", created_at: created },
+    { name: "Machakos Basement Shear Zone", wkt_geometry: "LINESTRING(37.15 -1.62, 37.38 -1.42)", created_at: created },
   ];
+}
 
-  const providerProfiles = [
+export function buildSeedProviderProfiles(created) {
+  return [
     {
       id: crypto.randomUUID(),
       user_id: 3,
@@ -226,12 +227,11 @@ export function createStore() {
       updated_at: created,
     },
   ];
+}
 
-  const quoteRequests = [];
-
-  const boreholeEvidence = [
+export function buildSeedBoreholeEvidence(created) {
+  return [
     {
-      id: 1,
       borehole_id: 1,
       source_type: "wra_record",
       source_name: "Water Resources Authority (WRA)",
@@ -252,7 +252,6 @@ export function createStore() {
       created_at: created,
     },
     {
-      id: 2,
       borehole_id: 3,
       source_type: "pumping_test",
       source_name: "Karen Aquifer Consortium",
@@ -273,7 +272,6 @@ export function createStore() {
       created_at: created,
     },
     {
-      id: 3,
       borehole_id: 5,
       source_type: "hydrogeological_survey",
       source_name: "Kajiado County Water Dept",
@@ -294,12 +292,14 @@ export function createStore() {
       created_at: created,
     },
   ];
+}
 
-  const platformSettings = [
+export function buildSeedPlatformSettings(created) {
+  return [
     {
       key: "search_radius_m",
       value: "10000",
-      description: "Default PostGIS neighbor borehole search radius in meters",
+      description: "Default neighbor borehole search radius in meters",
       updated_at: created,
     },
     {
@@ -339,27 +339,139 @@ export function createStore() {
       updated_at: created,
     },
   ];
+}
 
-  const auditLogs = [];
+// Model registry shared by both store backends: maps admin model names to
+// store array keys and primary keys, and describes how rows persist.
+export const STORE_MODELS = {
+  users: { arrayKey: "users", pk: "id", serial: true },
+  boreholes: { arrayKey: "boreholes", pk: "id", serial: true },
+  fault_lines: { arrayKey: "faultLines", pk: "id", serial: true },
+  providers: { arrayKey: "providerProfiles", pk: "id", serial: false },
+  quotes: { arrayKey: "quoteRequests", pk: "id", serial: false },
+  evidence: { arrayKey: "boreholeEvidence", pk: "id", serial: true },
+  settings: { arrayKey: "platformSettings", pk: "key", serial: false },
+  audit_logs: { arrayKey: "auditLogs", pk: "id", serial: true },
+};
 
-  const counters = {
-    users: users.length,
-    boreholes: boreholes.length,
-    faultLines: faultLines.length,
-    boreholeEvidence: boreholeEvidence.length,
-    auditLogs: 0,
-  };
+function nextSerialId(store, model) {
+  const counters = store.counters;
+  switch (model) {
+    case "users":
+      counters.users += 1;
+      return counters.users;
+    case "boreholes":
+      counters.boreholes += 1;
+      return counters.boreholes;
+    case "fault_lines":
+      counters.faultLines += 1;
+      return counters.faultLines;
+    case "evidence":
+      counters.boreholeEvidence += 1;
+      return counters.boreholeEvidence;
+    case "audit_logs":
+      counters.auditLogs += 1;
+      return counters.auditLogs;
+    default:
+      return crypto.randomUUID().slice(0, 8);
+  }
+}
 
-  return {
+// In-memory store: used when DATABASE_URL is absent so local development and
+// CI smoke tests keep working without Postgres. Exposes the same persistence
+// interface (insertRow/saveRow/deleteRow/createSession/dropSession) as the
+// Postgres-backed store in postgres.js.
+export function createStore() {
+  const created = nowIso();
+
+  const users = buildSeedUsers(created).map((u, idx) => ({ id: idx + 1, ...u }));
+  const boreholes = buildSeedBoreholes(created).map((b, idx) => ({ id: idx + 1, ...b }));
+  const faultLines = buildSeedFaultLines(created).map((f, idx) => ({ id: idx + 1, ...f }));
+  const providerProfiles = buildSeedProviderProfiles(created);
+  const boreholeEvidence = buildSeedBoreholeEvidence(created).map((e, idx) => ({ id: idx + 1, ...e }));
+  const platformSettings = buildSeedPlatformSettings(created);
+
+  const store = {
+    mode: "in_memory_node",
     users,
-    sessions,
+    sessions: new Map(),
     boreholes,
     faultLines,
     providerProfiles,
-    quoteRequests,
+    quoteRequests: [],
     boreholeEvidence,
     platformSettings,
-    auditLogs,
-    counters,
+    auditLogs: [],
+    counters: {
+      users: users.length,
+      boreholes: boreholes.length,
+      faultLines: faultLines.length,
+      boreholeEvidence: boreholeEvidence.length,
+      auditLogs: 0,
+    },
   };
+
+  const collectionFor = (model) => {
+    const meta = STORE_MODELS[model];
+    return meta ? store[meta.arrayKey] : null;
+  };
+
+  store.insertRow = (model, row) => {
+    const collection = collectionFor(model);
+    if (!collection) throw new Error(`Unknown store model '${model}'.`);
+    const meta = STORE_MODELS[model];
+    if (meta.pk === "key") {
+      const existing = collection.find((r) => r.key === row.key);
+      if (existing) {
+        Object.assign(existing, row);
+        return existing;
+      }
+      collection.push(row);
+      return row;
+    }
+    if (meta.serial && row.id === undefined) {
+      row.id = nextSerialId(store, model);
+    }
+    collection.push(row);
+    return row;
+  };
+
+  store.saveRow = async () => {};
+
+  store.deleteRow = async (model, pkValue) => {
+    const collection = collectionFor(model);
+    const meta = STORE_MODELS[model];
+    if (!collection || !meta) return 0;
+    const idx = collection.findIndex((r) => String(r[meta.pk]) === String(pkValue));
+    if (idx === -1) return 0;
+    collection.splice(idx, 1);
+    return 1;
+  };
+
+  store.createSession = (userId) => {
+    const now = Date.now();
+    for (const [k, s] of store.sessions.entries()) {
+      if (s.expiresAt <= now) store.sessions.delete(k);
+    }
+    const token = crypto.randomBytes(32).toString("base64url");
+    const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
+    store.sessions.set(tokenHash, {
+      userId,
+      expiresAt: now + SESSION_TTL_MS,
+    });
+    return Promise.resolve(token);
+  };
+
+  store.dropSession = (tokenHash) => {
+    store.sessions.delete(tokenHash);
+    return Promise.resolve();
+  };
+
+  return store;
 }
+
+const SESSION_TTL_HOURS = Math.min(
+  720,
+  Math.max(1, Number(process.env.HYDROAI_SESSION_TTL_HOURS || 168))
+);
+const SESSION_TTL_MS = SESSION_TTL_HOURS * 3600 * 1000;

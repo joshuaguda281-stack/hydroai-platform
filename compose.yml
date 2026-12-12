@@ -4,20 +4,39 @@
 # Usage:
 #   docker compose up --build          # first run (builds image)
 #   docker compose up -d               # background
-#   docker compose down                # stop (data volume persists)
-#   docker compose down -v             # stop + delete volume
+#   docker compose down                # stop (data volumes persist)
+#   docker compose down -v             # stop + delete volumes (destroys data!)
 #
 # Default URL: http://localhost:8080
 # API docs:    http://localhost:8080/health
 #
 # Environment overrides (create a .env file at the repo root):
-#   APP_PORT=8080          host port for the web UI  (default 8080)
-#   PORT=3000              container-internal port   (default 3000)
-#   HYDROAI_CORS_ORIGINS=  comma-separated allowed origins (empty = permissive)
+#   APP_PORT=8080                       host port for the web UI
+#   PORT=3000                           container-internal port
+#   POSTGRES_USER / POSTGRES_PASSWORD / POSTGRES_DB
+#   HYDROAI_CORS_ORIGINS=               comma-separated allowed origins
 #   HYDROAI_SESSION_TTL_HOURS=168
+#   HYDROAI_GOOGLE_CLIENT_ID=           Google OAuth 2.0 Web client ID (sign-in)
+#   HYDROAI_BOOTSTRAP_ADMIN_EMAIL=      Google account auto-promoted to admin
 # ─────────────────────────────────────────────────────────────────────────────
-
 services:
+  db:
+    image: postgres:16-alpine
+    container_name: hydroai-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: "${POSTGRES_USER:-hydroai}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-hydroai}"
+      POSTGRES_DB: "${POSTGRES_DB:-hydroai}"
+    volumes:
+      - hydroai_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-hydroai} -d ${POSTGRES_DB:-hydroai}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
   hydroai:
     build:
       context: .
@@ -27,23 +46,26 @@ services:
     restart: unless-stopped
     ports:
       - "${APP_PORT:-8080}:${PORT:-3000}"
+    depends_on:
+      db:
+        condition: service_healthy
     environment:
       PORT: "${PORT:-3000}"
+      DATABASE_URL: "postgres://${POSTGRES_USER:-hydroai}:${POSTGRES_PASSWORD:-hydroai}@db:5432/${POSTGRES_DB:-hydroai}"
       HYDROAI_CORS_ORIGINS: "${HYDROAI_CORS_ORIGINS:-}"
       HYDROAI_SESSION_TTL_HOURS: "${HYDROAI_SESSION_TTL_HOURS:-168}"
       HYDROAI_AUTH_COOKIE_SECURE: "${HYDROAI_AUTH_COOKIE_SECURE:-false}"
       HYDROAI_SEARCH_RADIUS_M: "${HYDROAI_SEARCH_RADIUS_M:-10000}"
+      HYDROAI_GOOGLE_CLIENT_ID: "${HYDROAI_GOOGLE_CLIENT_ID:-}"
+      HYDROAI_BOOTSTRAP_ADMIN_EMAIL: "${HYDROAI_BOOTSTRAP_ADMIN_EMAIL:-joshuaguda281@gmail.com}"
+      HYDROAI_EVIDENCE_API_KEY: "${HYDROAI_EVIDENCE_API_KEY:-}"
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost:${PORT:-3000}/health"]
       interval: 30s
       timeout: 5s
       retries: 3
       start_period: 15s
-    # Named volume keeps borehole CSV data between restarts
-    # (the in-memory store reloads from data/ on startup)
-    volumes:
-      - hydroai_data:/app/data
 
 volumes:
-  hydroai_data:
+  hydroai_pgdata:
     driver: local

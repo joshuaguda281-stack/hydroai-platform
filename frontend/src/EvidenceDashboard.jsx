@@ -13,7 +13,7 @@ import {
   fetchBoreholeEvidenceFromFirestore,
   fetchEvidenceRegistryCatalogFromFirestore,
   fetchEvidenceSummaryFromFirestore,
-} from "./firestoreData.js";
+} from "./platformData.js";
 import { getSpatialLayersUrl } from "./apiConfig.js";
 
 const statuses = {

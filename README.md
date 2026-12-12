@@ -1,246 +1,161 @@
 # HydroAI Groundwater Siting
 
 HydroAI is a research and planning application for exploring potential borehole
-sites. It combines an interactive map, a FastAPI analysis service, optional
-PostGIS borehole and fault data, terrain inputs, rainfall data, and optional
-vertical electrical sounding (VES) measurements.
+sites. It combines an interactive satellite map, a Node.js analysis API, a
+PostgreSQL-backed data store, rainfall and water-body lookups, and optional
+vertical electrical sounding (VES) uploads.
 
-The results are estimates for preliminary planning, not a substitute for a
-qualified hydrogeological survey, geophysical interpretation, water-quality
-testing, or regulatory approval.
+Results are planning estimates, not a substitute for a qualified
+hydrogeological survey, geophysical interpretation, water-quality testing, or
+regulatory approval.
+
+## Architecture
+
+- `server.js` + `server/` — Express API: site analysis, accounts and sessions,
+  provider profiles, quote requests, the evidence registry, and the admin API.
+- `server/postgres.js` — PostgreSQL store: schema creation, first-run seed,
+  hydration, and write-through persistence for every mutation.
+- `server/store.js` — shared seed data and an in-memory fallback used when
+  `DATABASE_URL` is absent (local development only; nothing persists).
+- `frontend/` — React + Vite SPA served by the same Express process.
+  `frontend/src/platformData.js` is the single data/auth client for the API.
 
 ## Features
 
 - Search for a place or select a location on a satellite map.
 - Estimate groundwater feasibility, drilling depth, static water level, and
-  indicative drilling costs in Kenyan shillings.
-- Include nearby borehole and fault-line records from PostGIS when available.
-- Use an included trained model when its artifact is compatible; otherwise use
-  the built-in spatial estimator.
-- Show rainfall outlook and recent rainfall from Open-Meteo, with an offline
+  indicative drilling costs in Kenyan shillings, using nearby borehole and
+  fault-line records from PostgreSQL.
+- Rainfall outlook and recent rainfall from Open-Meteo, with an offline
   coordinate-based approximation when the service is unavailable.
 - Upload a VES CSV and view its interpreted layers.
-- Register and sign in as a customer or drilling provider, then sign out.
-- Preview a drilling-company directory, customer quote requests, and a driller
-  services dashboard. The provider listings and quote requests are still demo-only.
-- Review the API interactively at `/docs`.
+- Google sign-up, sign-in, and sign-out for customer, drilling-provider, and
+  administrator accounts (cookie sessions, Postgres-persisted).
+- Drilling-provider directory, customer quote requests, and a driller portal.
+- Evidence registry with review statuses, plus an admin portal over users,
+  boreholes, fault lines, providers, quotes, evidence, settings, and audit logs.
 
 ## Requirements
 
-- Python 3.11 or newer
-- Node.js and npm (compatible with the Vite version in `frontend/package.json`)
-- PostgreSQL with the PostGIS extension for local borehole/fault data
+- Node.js 20+ and npm.
+- Docker Engine with Compose (for the bundled PostgreSQL + app stack), or your
+  own PostgreSQL 14+ instance.
 
-The API can run without a configured database, DEM GeoTIFF, or internet
-connection, but those missing inputs reduce the analysis to fallback estimates.
-
-## Quick start
-
-### Run the complete app with Docker
-
-Requires Docker Engine and Docker Compose:
+## Quick start (Docker)
 
 ```bash
 docker compose up --build
 ```
 
-Open <http://localhost:8080> for the app and
-<http://localhost:8080/docs> for the API documentation. The Compose stack
-includes the frontend, FastAPI backend, and PostGIS database. On its first
-startup, PostGIS loads the sample data and applies the schema migrations.
-Database files persist in a named Docker volume; `docker compose down` stops
-the app without deleting them. The sample seed script truncates its tables, so
-the initialization scripts are intentionally run only when the database
-volume is first created.
+Open <http://localhost:8080>. The stack starts:
 
-The local database password defaults to `hydroai-local`. Set
-`POSTGRES_PASSWORD` in a root `.env` file before the first startup to change
-it, and use a URL-safe value. To change the frontend port, set `APP_PORT`.
-These defaults are for local development; configure strong credentials and
-HTTPS before exposing the stack publicly.
+- `hydroai` — Express API + built frontend (port `${APP_PORT:-8080}`).
+- `db` — `postgres:16-alpine` with a named volume (`hydroai_pgdata`).
 
-### 1. Start the API
+On first startup against an empty database, the server creates its schema and
+loads the sample boreholes, fault lines, provider profiles, evidence records,
+and platform settings. Database files persist across restarts;
+`docker compose down -v` deletes them.
 
-```bash
-cd backend
-python -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.txt
-cp .env.example .env
-```
+Local database credentials default to user/password/database `hydroai`; set
+`POSTGRES_USER`, `POSTGRES_PASSWORD`, and `POSTGRES_DB` in a root `.env` file
+before the first startup to change them. `DATABASE_URL` is derived from those
+values for the app container.
 
-Edit `backend/.env` as needed, then export its values and start the service:
+## Local development without Docker
 
 ```bash
-set -a
-source .env
-set +a
-uvicorn main:app --reload --host 0.0.0.0 --port 8000
+npm install
+npm run build:frontend
+npm start          # node server.js; uses Postgres when DATABASE_URL is set
 ```
 
-The API is available at <http://localhost:8000>; interactive API
-documentation is at <http://localhost:8000/docs>.
+If `DATABASE_URL` is unset, the server logs a warning and runs with the
+in-memory store: the app works, but nothing persists across restarts. Point
+`DATABASE_URL` at any PostgreSQL instance and the schema/seed bootstrap runs
+automatically.
 
-### 2. Start the web app
+For the Vite dev server (`npm run dev --workspace frontend`), the frontend
+targets `http://localhost:3000` when it detects the Vite port.
 
-In another terminal:
+## Accounts and Google sign-in
 
-```bash
-cd frontend
-npm ci
-cp .env.example .env.local
-npm run dev
-```
+Accounts live in the `users` table; sessions are `HttpOnly`, `SameSite=Lax`
+cookies backed by the `auth_sessions` table. Email/password sign-up remains
+available (`POST /auth/signup`, passwords of 12+ characters), and Google
+sign-up/sign-in/sign-out is enabled through Google Identity Services:
 
-Open the local URL printed by Vite. The default frontend API address is
-`http://localhost:8000/analyze-site`; set `VITE_API_URL` in
-`frontend/.env.local` if the API is hosted elsewhere.
+1. In Google Cloud Console, create an OAuth 2.0 **Web application** client.
+2. Under the client's *Authorized JavaScript origins*, add every origin the
+   frontend is served from, for example `http://localhost:8080` and your
+   production origin.
+3. Set `HYDROAI_GOOGLE_CLIENT_ID` (the client ID) in the environment of the
+   Node server (root `.env` for Compose).
+4. The frontend reads the client ID from `GET /auth/google/config`; after the
+   user picks an account, the ID token is verified server-side
+   (`POST /auth/google`) and a session cookie is issued.
 
-### 3. Enable accounts
+`HYDROAI_BOOTSTRAP_ADMIN_EMAIL` (default `joshuaguda281@gmail.com`) is
+auto-promoted to the administrator role on its first Google sign-in; the Admin
+portal requires that role.
 
-The API uses the configured PostgreSQL database for account records and
-sessions. In a shell where `HYDROAI_DB_DSN` is set, apply the additive account
-schema from the repository root:
+Seeded local accounts (in-memory or first-run Postgres): admin
+`admin@hydroai.local` / `HydroAdmin2026!`, customer
+`customer@hydroai.local` / `CustomerPass2026!`, provider
+`provider@hydroai.local` / `ProviderPass2026!`. Change or remove these before
+public exposure.
 
-```bash
-psql "$HYDROAI_DB_DSN" -f backend/migrations/001_auth.sql
-```
+## API overview
 
-Set `HYDROAI_CORS_ORIGINS` to the exact frontend origins, separated by commas.
-For HTTPS deployments, set `HYDROAI_AUTH_COOKIE_SECURE=true`; keep the frontend
-and API on the same site so the `HttpOnly`, `SameSite=Lax` session cookie works.
-Sign-up requires a password with at least 12 characters. Account records are
-persistent, but provider listings and quote requests remain sample/in-memory
-data until their marketplace storage is implemented.
+`GET /health` reports the storage mode and database status. Notable routes:
 
-## Database setup (optional)
+| Route | Purpose |
+| --- | --- |
+| `POST /analyze-site` | Full site analysis (JSON or multipart with `ves_csv`) |
+| `GET /spatial-layers` | Borehole and fault-line layers for the map |
+| `GET /public-settings` | Public platform settings |
+| `POST /auth/signup`, `POST /auth/signin`, `POST /auth/signout` | Email/password accounts |
+| `GET /auth/google/config`, `POST /auth/google` | Google Identity Services sign-in |
+| `GET /providers/me`, `POST /providers/profile` | Provider profiles |
+| `POST /quotes`, `GET /quotes`, `PATCH /quotes/:id/status` | Quote requests |
+| `GET /api/evidence/summary`, `/api/evidence/registry` | Evidence registry reads |
+| `POST /api/boreholes/:id/evidence`, `PATCH /api/evidence/:id/review` | Evidence writes (`X-Evidence-API-Key`) |
+| `/admin-api/*` | Admin portal: overview, models CRUD, bulk actions, seeding |
 
-Set `HYDROAI_DB_DSN` in `backend/.env` to a PostgreSQL database with permission
-to install PostGIS. In a shell where `HYDROAI_DB_DSN` is set, initialize the
-included development schema and sample records from the repository root:
-
-```bash
-psql "$HYDROAI_DB_DSN" -f backend/seed_postgis.sql
-```
-
-**Warning:** `backend/seed_postgis.sql` truncates the `fault_lines` and
-`boreholes` tables before inserting its small sample dataset. Do not run it
-against a database containing records you need to keep.
-
-To replace the sample boreholes with records from the included CSV, run this
-after initializing the schema:
-
-```bash
-cd backend
-python load_boreholes.py ../data/boreholes.csv --truncate
-```
-
-The loader truncates only `boreholes`; the sample fault lines remain. Omit
-`--truncate` to append records instead. The importer accepts latitude/longitude,
-depth, yield, successful/dry, and fluoride fields; see `data/boreholes.csv` for
-the expected column names.
+Evidence writes are disabled unless `HYDROAI_EVIDENCE_API_KEY` is set and the
+request carries it in the `X-Evidence-API-Key` header.
 
 ## Configuration
 
-Copy `backend/.env.example` to `backend/.env`. The settings are:
-
 | Variable | Purpose | Default |
 | --- | --- | --- |
-| `HYDROAI_DB_DSN` | PostgreSQL connection string | Local `hydroai` database |
-| `HYDROAI_DEM_PATH` | Optional elevation GeoTIFF used for slope | `../data/dem.tif` |
-| `HYDROAI_MODEL_PATH` | Optional trained model artifact | `models/groundwater_xgb.joblib` |
+| `DATABASE_URL` | PostgreSQL connection string | unset → in-memory store |
+| `HYDROAI_GOOGLE_CLIENT_ID` | Google OAuth 2.0 Web client ID | unset → Google sign-in disabled |
+| `HYDROAI_BOOTSTRAP_ADMIN_EMAIL` | Google account promoted to admin | `joshuaguda281@gmail.com` |
 | `HYDROAI_SEARCH_RADIUS_M` | Nearby borehole search radius | `10000` |
-| `HYDROAI_CORS_ORIGINS` | Allowed frontend origins for cookie-based auth | Local Vite origins |
-| `HYDROAI_SESSION_TTL_HOURS` | Account session lifetime (1–720 hours) | `168` |
-| `HYDROAI_AUTH_COOKIE_SECURE` | Require HTTPS for the session cookie | `false` (set `true` in production) |
-
-Paths in the example file are relative to the `backend` directory, where the
-API command above is run. The model artifact is included in
-`backend/models/groundwater_xgb.joblib`; no DEM GeoTIFF is included.
-
-For the frontend, copy `frontend/.env.example` to `frontend/.env.local` and set
-`VITE_API_URL` to the full `/analyze-site` endpoint URL and
-`VITE_AUTH_API_URL` to the API origin if it differs from that endpoint's origin.
+| `HYDROAI_CORS_ORIGINS` | Allowed frontend origins (comma-separated) | permissive |
+| `HYDROAI_SESSION_TTL_HOURS` | Session lifetime (1–720 hours) | `168` |
+| `HYDROAI_AUTH_COOKIE_SECURE` | Require HTTPS for the session cookie | `false` |
+| `HYDROAI_EVIDENCE_API_KEY` | Shared secret enabling evidence writes | unset → disabled |
+| `APP_PORT` / `PORT` | Host / container ports | `8080` / `3000` |
 
 ## VES CSV format
 
-VES uploads must be CSV files with numeric `ab2` and `rho_a` columns. An
-example is available at `frontend/sample_ves.csv`. The API returns up to four
-interpreted layers.
-
-## API
-
-`POST /analyze-site` accepts `multipart/form-data`:
-
-| Field | Required | Description |
-| --- | --- | --- |
-| `latitude` | Yes | Latitude in decimal degrees |
-| `longitude` | Yes | Longitude in decimal degrees |
-| `intended_use` | No | `domestic` (default), `irrigation`, or `commercial` |
-| `ves_csv` | No | VES CSV file |
-
-Interactive API documentation is available at `GET /docs`, and the OpenAPI
-schema at `GET /openapi.json`.
+VES uploads must be CSV files with numeric `ab2` and `rho_a` columns (an
+example ships in the frontend). The analysis returns up to four interpreted
+layers.
 
 ## Development checks
 
 ```bash
-cd frontend
-npm run lint
-npm run build
+npm run lint            # frontend lint
+npm run build           # frontend production build
+node --check server.js server/routes.js server/store.js server/postgres.js
 ```
 
-For backend syntax validation:
+## Deployment note
 
-```bash
-cd backend
-python -m compileall main.py load_boreholes.py train_model.py
-```
-
-## Model training
-
-The included training script can load records from PostgreSQL or fall back to
-the CSV:
-
-```bash
-cd backend
-python train_model.py --csv-fallback ../data/boreholes.csv \
-  --output models/groundwater_xgb.joblib
-```
-
-Training requires the Python dependencies in `backend/requirements.txt`.
-
-## External services and limitations
-
-- Open-Meteo provides rainfall and weather data when reachable.
-- Nominatim (OpenStreetMap) provides place search in the web app.
-- Esri World Imagery and OpenStreetMap provide map layers; follow their usage
-  policies and attribution requirements.
-- If live weather, terrain, or database information is unavailable, the service
-  reports estimates based on fallback models. These are not field measurements.
-- The site analysis accepts a map coordinate, so it can be used for small plots.
-  It does not analyze a 1 m × 1 m grid: the output is a point estimate, and
-  spatial accuracy depends on available terrain, survey, and borehole data.
-- The marketplace shows fictional sample providers and indicative prices.
-  Account sign-in is backed by PostgreSQL after applying the account migration;
-  provider availability and quote requests are not yet connected to persistent
-  company/application storage.
-- The analysis API remains public. Configure exact `HYDROAI_CORS_ORIGINS` and
-  HTTPS-only cookies before deployment; add rate limiting and operational
-  monitoring before exposing account endpoints publicly.
-
-## Repository layout
-
-```text
-backend/
-  main.py                 FastAPI analysis API
-  load_boreholes.py       CSV-to-PostGIS importer
-  train_model.py          Model training utility
-  seed_postgis.sql        Development PostGIS schema and sample data
-  models/                 Included trained model artifact
-data/
-  boreholes.csv           Example borehole observations
-frontend/
-  src/                    React application
-  sample_ves.csv          Example VES input
-```
+The repository also contains a `vercel.json` for a frontend-only Vercel
+preview. That preview cannot reach the Express/Postgres backend, so accounts,
+quotes, and admin features require the Docker deployment (or a separately
+hosted API origin configured via `VITE_API_URL` / `VITE_AUTH_API_URL`).

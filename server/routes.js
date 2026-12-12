@@ -256,17 +256,7 @@ function normalizeEmail(email) {
 }
 
 function createSessionToken(store, userId) {
-  const now = Date.now();
-  for (const [k, s] of store.sessions.entries()) {
-    if (s.expiresAt <= now) store.sessions.delete(k);
-  }
-  const token = crypto.randomBytes(32).toString("base64url");
-  const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
-  store.sessions.set(tokenHash, {
-    userId,
-    expiresAt: now + SESSION_TTL_HOURS * 3600 * 1000,
-  });
-  return token;
+  return Promise.resolve(store.createSession(userId));
 }
 
 function resolveSessionUser(store, req) {
@@ -367,19 +357,19 @@ function sanitizeUser(u) {
   return rest;
 }
 
-function logAudit(store, actor, action, entityType, entityId, beforeData, afterData) {
-  store.counters.auditLogs += 1;
-  store.auditLogs.push({
-    id: store.counters.auditLogs,
-    actor_user_id: actor.id,
+async function logAudit(store, actor, action, entityType, entityId, beforeData, afterData, summary = "") {
+  const row = {
+    actor_user_id: String(actor.id),
     actor_email: actor.email,
     action,
     entity_type: entityType,
     entity_id: entityId !== null && entityId !== undefined ? String(entityId) : null,
     before_data: beforeData ? JSON.stringify(beforeData) : null,
     after_data: afterData ? JSON.stringify(afterData) : null,
+    summary: summary || null,
     created_at: new Date().toISOString(),
-  });
+  };
+  await store.insertRow("audit_logs", row);
 }
 
 export function registerRoutes(app, store) {
@@ -387,9 +377,21 @@ export function registerRoutes(app, store) {
   const authMiddleware = requireUser(store);
   const adminMiddleware = requireAdmin(store);
 
-  app.get("/health", (_req, res) => {
+  app.get("/health", async (_req, res) => {
+    let dbStatus = "disabled";
+    if (store.db) {
+      try {
+        await store.db.query("SELECT 1");
+        dbStatus = "ok";
+      } catch {
+        dbStatus = "error";
+      }
+    }
     res.json({
       status: "ok",
+      storage_mode: store.mode,
+      database: dbStatus,
+      google_signin_configured: Boolean((process.env.HYDROAI_GOOGLE_CLIENT_ID || "").trim()),
       scipy_inversion_enabled: true,
       ml_model_loaded: false,
       dem_available: false,
@@ -607,7 +609,7 @@ export function registerRoutes(app, store) {
   // --- Auth Router ---
   const authRouter = express.Router();
 
-  authRouter.post("/signup", (req, res) => {
+  authRouter.post("/signup", async (req, res) => {
     try {
       const name = String(req.body?.name || "").trim();
       const password = String(req.body?.password || "");
@@ -628,29 +630,28 @@ export function registerRoutes(app, store) {
         return res.status(409).json({ detail: "An account with this email already exists." });
       }
 
-      store.counters.users += 1;
       const newUser = {
-        id: store.counters.users,
         name,
         email,
         password_hash: hashPassword(password),
+        google_sub: null,
         role,
         is_active: true,
         created_at: new Date().toISOString(),
       };
-      store.users.push(newUser);
-      const token = createSessionToken(store, newUser.id);
+      await store.insertRow("users", newUser);
+      const token = await store.createSession(newUser.id);
       setSessionCookie(req, res, token);
 
       return res.status(201).json({
         user: { id: newUser.id, name: newUser.name, email: newUser.email, role: newUser.role },
       });
     } catch (err) {
-      return res.status(err.status || 422).json({ detail: err.message });
+      return res.status(err.status || 500).json({ detail: err.message || "Signup failed." });
     }
   });
 
-  authRouter.post("/signin", (req, res) => {
+  authRouter.post("/signin", async (req, res) => {
     try {
       const email = normalizeEmail(req.body?.email);
       const password = String(req.body?.password || "");
@@ -658,7 +659,7 @@ export function registerRoutes(app, store) {
       if (!user || !user.is_active || !verifyPassword(password, user.password_hash)) {
         return res.status(401).json({ detail: "Email or password is incorrect." });
       }
-      const token = createSessionToken(store, user.id);
+      const token = await store.createSession(user.id);
       setSessionCookie(req, res, token);
       return res.json({
         user: { id: user.id, name: user.name, email: user.email, role: user.role },
@@ -679,14 +680,100 @@ export function registerRoutes(app, store) {
     });
   });
 
-  authRouter.post("/signout", (req, res) => {
+  authRouter.post("/signout", async (req, res) => {
     const token = req.cookies?.[COOKIE_NAME];
     if (token) {
       const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
-      store.sessions.delete(tokenHash);
+      await store.dropSession(tokenHash);
     }
     clearSessionCookie(req, res);
     return res.json({ signed_out: true });
+  });
+
+  authRouter.get("/google/config", (_req, res) => {
+    const clientId = (process.env.HYDROAI_GOOGLE_CLIENT_ID || "").trim();
+    if (!clientId) {
+      return res.status(503).json({
+        detail:
+          "Google sign-in is not configured. Set HYDROAI_GOOGLE_CLIENT_ID (a Google OAuth 2.0 Web client ID) and register this origin as an authorized JavaScript origin.",
+      });
+    }
+    return res.json({ client_id: clientId });
+  });
+
+  authRouter.post("/google", async (req, res) => {
+    try {
+      const clientId = (process.env.HYDROAI_GOOGLE_CLIENT_ID || "").trim();
+      if (!clientId) {
+        return res.status(503).json({ detail: "Google sign-in is not configured on this server." });
+      }
+      const credential = String(req.body?.credential || "").trim();
+      const requestedRole = req.body?.role;
+      if (!credential || credential.split(".").length !== 3) {
+        return res.status(422).json({ detail: "A Google ID token (credential) is required." });
+      }
+
+      const { OAuth2Client } = await import("google-auth-library");
+      const client = new OAuth2Client(clientId);
+      const ticket = await client.verifyIdToken({
+        idToken: credential,
+        audience: clientId,
+      });
+      const payload = ticket.getPayload() || {};
+      const email = String(payload.email || "").toLowerCase();
+      const googleSub = String(payload.sub || "");
+      if (!email || payload.email_verified !== true) {
+        return res.status(422).json({ detail: "A verified Google email address is required." });
+      }
+
+      const bootstrapAdminEmail = (
+        process.env.HYDROAI_BOOTSTRAP_ADMIN_EMAIL || "joshuaguda281@gmail.com"
+      ).toLowerCase();
+
+      let user = store.users.find((u) => u.email === email);
+      if (!user) {
+        const displayName = String(payload.name || email.split("@")[0] || "HydroAI User").slice(0, 100);
+        const role =
+          email === bootstrapAdminEmail
+            ? "admin"
+            : requestedRole === "provider"
+              ? "provider"
+              : "customer";
+        const newUser = {
+          name: displayName,
+          email,
+          password_hash: null,
+          google_sub: googleSub || null,
+          role,
+          is_active: true,
+          created_at: new Date().toISOString(),
+        };
+        await store.insertRow("users", newUser);
+        user = newUser;
+      } else {
+        if (!user.is_active) {
+          return res.status(403).json({ detail: "This account has been deactivated by an administrator." });
+        }
+        const patch = {};
+        if (googleSub && user.google_sub !== googleSub) patch.google_sub = googleSub;
+        if (payload.name && user.name !== payload.name) patch.name = String(payload.name).slice(0, 100);
+        if (email === bootstrapAdminEmail && user.role !== "admin") patch.role = "admin";
+        if (Object.keys(patch).length) {
+          Object.assign(user, patch);
+          await store.saveRow("users", user);
+        }
+      }
+
+      const token = await store.createSession(user.id);
+      setSessionCookie(req, res, token);
+      return res.json({
+        user: { id: user.id, name: user.name, email: user.email, role: user.role },
+      });
+    } catch (err) {
+      return res.status(err.status || 401).json({
+        detail: err.message || "Google sign-in could not be verified.",
+      });
+    }
   });
 
   app.use("/auth", authRouter);
@@ -704,7 +791,7 @@ export function registerRoutes(app, store) {
     return res.json({ profile });
   });
 
-  providersRouter.post("/profile", authMiddleware, (req, res) => {
+  providersRouter.post("/profile", authMiddleware, async (req, res) => {
     if (req.currentUser.role !== "provider") {
       return res.status(403).json({
         detail: "Only drilling provider accounts can create provider profiles.",
@@ -748,7 +835,7 @@ export function registerRoutes(app, store) {
       created_at: now,
       updated_at: now,
     };
-    store.providerProfiles.push(profile);
+    await store.insertRow("providers", profile);
 
     return res.status(201).json({
       message: "Provider profile created. It is pending verification.",
@@ -761,7 +848,7 @@ export function registerRoutes(app, store) {
   // --- Quotes Router ---
   const quotesRouter = express.Router();
 
-  quotesRouter.post("/", authMiddleware, (req, res) => {
+  quotesRouter.post("/", authMiddleware, async (req, res) => {
     if (req.currentUser.role !== "customer") {
       return res.status(403).json({
         detail: "Only customer accounts can submit borehole quote requests.",
@@ -807,7 +894,7 @@ export function registerRoutes(app, store) {
       created_at: now,
       updated_at: now,
     };
-    store.quoteRequests.unshift(quote);
+    await store.insertRow("quotes", quote);
     return res.status(201).json(quote);
   });
 
@@ -826,7 +913,7 @@ export function registerRoutes(app, store) {
         });
       }
       items = items.filter((q) => q.provider_id === effectiveProviderId);
-    } else {
+    } else if (req.currentUser.role !== "admin") {
       return res.status(403).json({ detail: "Unsupported role." });
     }
 
@@ -836,7 +923,7 @@ export function registerRoutes(app, store) {
     return res.json(items);
   });
 
-  quotesRouter.patch("/:quoteId/status", authMiddleware, (req, res) => {
+  quotesRouter.patch("/:quoteId/status", authMiddleware, async (req, res) => {
     if (req.currentUser.role !== "provider") {
       return res.status(403).json({
         detail: "Only drilling providers can update quote request status.",
@@ -873,6 +960,7 @@ export function registerRoutes(app, store) {
       existing.driller_notes = String(req.body.driller_notes);
     }
     existing.updated_at = new Date().toISOString();
+    await store.saveRow("quotes", existing);
 
     return res.json(existing);
   });
@@ -907,7 +995,17 @@ export function registerRoutes(app, store) {
     });
   });
 
-  app.post("/api/boreholes/:boreholeId/evidence", requireEvidenceApiKey, (req, res) => {
+  app.get("/api/evidence/registry", (_req, res) => {
+    const evidence = [...store.boreholeEvidence]
+      .sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || "")))
+      .slice(0, 150);
+    const boreholes = [...store.boreholes]
+      .sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || "")))
+      .slice(0, 150);
+    return res.json({ evidence, boreholes });
+  });
+
+  app.post("/api/boreholes/:boreholeId/evidence", requireEvidenceApiKey, async (req, res) => {
     const boreholeId = Number(req.params.boreholeId);
     const sourceName = String(req.body?.source_name || "").trim();
     const sourceReference = String(req.body?.source_reference || "").trim();
@@ -936,11 +1034,11 @@ export function registerRoutes(app, store) {
       review_notes: null,
       created_at: new Date().toISOString(),
     };
-    store.boreholeEvidence.push(created);
+    await store.insertRow("evidence", created);
     return res.status(201).json({ message: "Evidence entry created as unreviewed.", evidence: created });
   });
 
-  app.patch("/api/evidence/:evidenceId/review", requireEvidenceApiKey, (req, res) => {
+  app.patch("/api/evidence/:evidenceId/review", requireEvidenceApiKey, async (req, res) => {
     const evidenceId = Number(req.params.evidenceId);
     const entry = store.boreholeEvidence.find((e) => e.id === evidenceId);
     if (!entry) {
@@ -957,6 +1055,7 @@ export function registerRoutes(app, store) {
     entry.reviewed_at =
       entry.review_status !== "unreviewed" && reviewer ? new Date().toISOString() : null;
     entry.review_notes = req.body?.review_notes ?? entry.review_notes;
+    await store.saveRow("evidence", entry);
     return res.json({
       message: "Evidence review status updated.",
       warning:
@@ -982,6 +1081,7 @@ export function registerRoutes(app, store) {
         group: meta.group,
         count: col.length,
         editable: meta.editable,
+        creatable: meta.editable,
       });
     }
     const recentActions = [...store.auditLogs].reverse().slice(0, 12);
@@ -991,12 +1091,105 @@ export function registerRoutes(app, store) {
         name: req.currentUser.name,
         email: req.currentUser.email,
       },
-      storage_mode: "in_memory_node",
+      storage_mode: store.mode === "postgres" ? "postgres" : "in_memory_node",
+      is_seeded: store.platformSettings.some((s) => s.key === "seed_v1"),
       models,
       counts,
       recent_actions: recentActions,
       settings: store.platformSettings,
     });
+  });
+
+  adminRouter.post("/seed-evidence", async (req, res) => {
+    try {
+      const created = new Date().toISOString();
+      const seededEvidence = [];
+      const references = new Set(store.boreholeEvidence.map((e) => e.source_reference));
+      for (const template of [
+        {
+          borehole_id: 1,
+          source_type: "wra_record",
+          source_name: "Water Resources Authority (WRA)",
+          source_reference: "WRA-NRB-2024-019",
+          source_document_title: "Upper Hill Completion Log",
+          reported_outcome: true,
+          reported_total_depth_m: 195,
+          reported_yield_m3_hr: 4.5,
+          review_status: "independently_verified",
+          reviewer: req.currentUser.email,
+          review_notes: "Verified against WRA borehole registry.",
+        },
+        {
+          borehole_id: 3,
+          source_type: "pumping_test",
+          source_name: "Karen Aquifer Consortium",
+          source_reference: "PT-KRN-882",
+          source_document_title: "24-Hour Constant Discharge Test",
+          reported_outcome: true,
+          reported_total_depth_m: 145,
+          reported_yield_m3_hr: 5.2,
+          review_status: "source_supported",
+          reviewer: null,
+          review_notes: "Awaiting final fluoride lab cross-check.",
+        },
+        {
+          borehole_id: 5,
+          source_type: "hydrogeological_survey",
+          source_name: "Kajiado County Water Dept",
+          source_reference: "KJD-SUR-041",
+          source_document_title: "Dry Corridor Geophysical Report",
+          reported_outcome: false,
+          reported_total_depth_m: 275,
+          reported_yield_m3_hr: 0.3,
+          review_status: "unreviewed",
+          reviewer: null,
+          review_notes: "Uploaded for admin QA review.",
+        },
+      ]) {
+        if (references.has(template.source_reference)) continue;
+        const row = {
+          ...template,
+          source_date: null,
+          reported_water_level_m: null,
+          reported_static_water_level_m: null,
+          reported_ec_us_cm: null,
+          reported_tds_mg_l: null,
+          reviewed_at: template.review_status === "unreviewed" ? null : created,
+          created_at: created,
+        };
+        await store.insertRow("evidence", row);
+        seededEvidence.push(row);
+      }
+      const existingMarker = store.platformSettings.find((s) => s.key === "seed_v1");
+      if (!existingMarker) {
+        await store.insertRow("settings", {
+          key: "seed_v1",
+          value: "true",
+          description: "One-time sample hydrogeology seed marker",
+          updated_at: created,
+        });
+      }
+      await logAudit(
+        store,
+        req.currentUser,
+        "CREATE",
+        "seed_v1",
+        "seed_v1",
+        null,
+        { inserted: seededEvidence.length },
+        `Initialized sample hydrogeology records (${seededEvidence.length} new evidence rows)`
+      );
+      return res.json({
+        seeded: seededEvidence.length > 0,
+        inserted: seededEvidence.length,
+        message:
+          seededEvidence.length > 0
+            ? "Initialized sample boreholes, fault line, evidence, and settings."
+            : "Sample dataset already initialized.",
+      });
+    } catch (err) {
+      return res.status(500).json({ detail: err.message || "Seeding failed." });
+    }
   });
 
   adminRouter.get("/models/:modelName", (req, res) => {
@@ -1043,7 +1236,7 @@ export function registerRoutes(app, store) {
     return res.json({ model: modelName, meta, total, items: paged });
   });
 
-  adminRouter.post("/models/:modelName", (req, res) => {
+  adminRouter.post("/models/:modelName", async (req, res) => {
     const { modelName } = req.params;
     const meta = MODEL_REGISTRY[modelName];
     if (!meta || !meta.editable) {
@@ -1064,20 +1257,18 @@ export function registerRoutes(app, store) {
       }
       store.counters.users += 1;
       const userObj = {
-        id: store.counters.users,
         name: String(data.name || "").trim(),
         email,
         password_hash: hashPassword(pw),
+        google_sub: null,
         role: data.role || "customer",
         is_active: data.is_active === undefined ? true : coerceBool(data.is_active),
         created_at: now,
       };
-      store.users.push(userObj);
+      await store.insertRow("users", userObj);
       created = sanitizeUser(userObj);
     } else if (modelName === "boreholes") {
-      store.counters.boreholes += 1;
       created = {
-        id: store.counters.boreholes,
         site_code: data.site_code || "",
         area_name: data.area_name || "",
         latitude: Number(data.latitude),
@@ -1094,16 +1285,14 @@ export function registerRoutes(app, store) {
         high_fluoride: data.high_fluoride === undefined ? false : coerceBool(data.high_fluoride),
         created_at: now,
       };
-      store.boreholes.push(created);
+      await store.insertRow("boreholes", created);
     } else if (modelName === "fault_lines") {
-      store.counters.faultLines += 1;
       created = {
-        id: store.counters.faultLines,
         name: String(data.name || ""),
         wkt_geometry: String(data.wkt_geometry || ""),
         created_at: now,
       };
-      store.faultLines.push(created);
+      await store.insertRow("fault_lines", created);
     } else if (modelName === "providers") {
       created = {
         id: crypto.randomUUID(),
@@ -1121,11 +1310,9 @@ export function registerRoutes(app, store) {
         created_at: now,
         updated_at: now,
       };
-      store.providerProfiles.push(created);
+      await store.insertRow("providers", created);
     } else if (modelName === "evidence") {
-      store.counters.boreholeEvidence += 1;
       created = {
-        id: store.counters.boreholeEvidence,
         borehole_id: Number(data.borehole_id),
         source_type: data.source_type || "wra_record",
         source_name: String(data.source_name || ""),
@@ -1151,7 +1338,7 @@ export function registerRoutes(app, store) {
         reviewed_at: null,
         created_at: now,
       };
-      store.boreholeEvidence.push(created);
+      await store.insertRow("evidence", created);
     } else if (modelName === "settings") {
       const key = String(data.key || "").trim();
       const existing = store.platformSettings.find((s) => s.key === key);
@@ -1159,6 +1346,7 @@ export function registerRoutes(app, store) {
         existing.value = String(data.value ?? "");
         existing.description = String(data.description ?? existing.description);
         existing.updated_at = now;
+        await store.saveRow("settings", existing);
         created = existing;
       } else {
         created = {
@@ -1167,17 +1355,17 @@ export function registerRoutes(app, store) {
           description: String(data.description ?? ""),
           updated_at: now,
         };
-        store.platformSettings.push(created);
+        await store.insertRow("settings", created);
       }
     } else {
       return res.status(400).json({ detail: "Unsupported model creation." });
     }
 
-    logAudit(store, req.currentUser, "CREATE", modelName, created[meta.pk], null, created);
+    await logAudit(store, req.currentUser, "CREATE", modelName, created[meta.pk], null, created);
     return res.status(201).json({ item: created });
   });
 
-  adminRouter.patch("/models/:modelName/:itemId", (req, res) => {
+  adminRouter.patch("/models/:modelName/:itemId", async (req, res) => {
     const { modelName, itemId } = req.params;
     const meta = MODEL_REGISTRY[modelName];
     if (!meta || !meta.editable) {
@@ -1222,12 +1410,14 @@ export function registerRoutes(app, store) {
       record.reviewed_at = now;
     }
 
+    await store.saveRow(modelName, record);
+
     const afterData = modelName === "users" ? sanitizeUser({ ...record }) : { ...record };
-    logAudit(store, req.currentUser, "UPDATE", modelName, itemId, beforeData, afterData);
+    await logAudit(store, req.currentUser, "UPDATE", modelName, itemId, beforeData, afterData);
     return res.json({ item: afterData });
   });
 
-  adminRouter.delete("/models/:modelName/:itemId", (req, res) => {
+  adminRouter.delete("/models/:modelName/:itemId", async (req, res) => {
     const { modelName, itemId } = req.params;
     const meta = MODEL_REGISTRY[modelName];
     if (!meta || !meta.editable) {
@@ -1243,12 +1433,13 @@ export function registerRoutes(app, store) {
       return res.status(404).json({ detail: "Record not found." });
     }
     const [removed] = collection.splice(idx, 1);
+    await store.deleteRow(modelName, itemId);
     const beforeData = modelName === "users" ? sanitizeUser(removed) : removed;
-    logAudit(store, req.currentUser, "DELETE", modelName, itemId, beforeData, null);
+    await logAudit(store, req.currentUser, "DELETE", modelName, itemId, beforeData, null);
     return res.json({ deleted: true, id: itemId });
   });
 
-  adminRouter.post("/models/:modelName/bulk", (req, res) => {
+  adminRouter.post("/models/:modelName/bulk", async (req, res) => {
     const { modelName } = req.params;
     const meta = MODEL_REGISTRY[modelName];
     if (!meta) return res.status(404).json({ detail: `Unknown model '${modelName}'.` });
@@ -1267,11 +1458,18 @@ export function registerRoutes(app, store) {
     const now = new Date().toISOString();
 
     if (action === "delete") {
+      const removedIds = [];
+      for (const item of collection) {
+        if (idSet.has(String(item[pk]))) removedIds.push(String(item[pk]));
+      }
       for (let i = collection.length - 1; i >= 0; i--) {
         if (idSet.has(String(collection[i][pk]))) {
           collection.splice(i, 1);
           affected += 1;
         }
+      }
+      for (const removedId of removedIds) {
+        await store.deleteRow(modelName, removedId);
       }
     } else {
       for (const item of collection) {
@@ -1295,9 +1493,14 @@ export function registerRoutes(app, store) {
         }
         affected += 1;
       }
+      for (const item of collection) {
+        if (idSet.has(String(item[pk]))) {
+          await store.saveRow(modelName, item);
+        }
+      }
     }
 
-    logAudit(store, req.currentUser, "BULK", modelName, ids.join(","), null, {
+    await logAudit(store, req.currentUser, "BULK", modelName, ids.join(","), null, {
       action,
       count: affected,
     });
