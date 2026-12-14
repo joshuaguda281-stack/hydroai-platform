@@ -937,13 +937,15 @@ export default function App() {
             Driller Portal
           </button>
 
-          <button
-            type="button"
-            className={`hydro-nav-tab ${activeView === "admin" ? "is-active" : ""}`}
-            onClick={() => setActiveView("admin")}
-          >
-            <Shield size={14} /> Admin
-          </button>
+          {accountUser?.role === "admin" ? (
+            <button
+              type="button"
+              className={`hydro-nav-tab ${activeView === "admin" ? "is-active" : ""}`}
+              onClick={() => setActiveView("admin")}
+            >
+              <Shield size={14} /> Admin
+            </button>
+          ) : null}
         </nav>
 
         <div className="hydro-topbar__account">
