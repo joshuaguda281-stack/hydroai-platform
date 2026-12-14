@@ -1,7 +1,6 @@
 # ─────────────────────────────────────────────────────────────────────────────
-# HydroAI Platform — single-image build
-#   Stage 1 (builder):  installs all deps with bun and builds the React/Vite SPA
-#   Stage 2 (runtime):  production Node image — Express serves SPA + API
+# HydroAI Platform — Django API + React/Vite frontend
+#   Stage 1 builds the frontend; Stage 2 runs the Django API and serves its SPA.
 # ─────────────────────────────────────────────────────────────────────────────
 
 # ── Stage 1: build ────────────────────────────────────────────────────────────
@@ -23,30 +22,32 @@ COPY . .
 RUN bun run build:frontend
 
 # ── Stage 2: runtime ──────────────────────────────────────────────────────────
-FROM node:22-alpine AS runtime
+FROM python:3.12-slim AS runtime
 
-# Non-root user for least privilege
-RUN addgroup -S hydroai && adduser -S hydroai -G hydroai
+RUN groupadd --system hydroai && useradd --system --gid hydroai --create-home hydroai
 
 WORKDIR /app
 
-# Copy production root deps (Express, multer, cookie-parser, firebase, multer)
-COPY package.json ./
-RUN npm install --omit=dev --ignore-scripts 2>&1 | tail -5
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PYTHONPATH=/app/backend \
+    DJANGO_SETTINGS_MODULE=hydroai.settings
 
-# Copy application code
-COPY server.js ./
-COPY server/    ./server/
-COPY data/      ./data/
+COPY backend/requirements.txt ./backend/requirements.txt
+RUN pip install --no-cache-dir -r backend/requirements.txt
 
-# Copy the built frontend from the builder stage
+COPY backend/ ./backend/
+COPY data/ ./data/
 COPY --from=builder /app/frontend/dist ./frontend/dist
+
+RUN python backend/manage.py collectstatic --noinput
+RUN chown -R hydroai:hydroai /app
 
 USER hydroai
 
 EXPOSE 3000
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD wget -qO- http://localhost:3000/health || exit 1
+  CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:3000/health', timeout=3)" || exit 1
 
-CMD ["node", "server.js"]
+CMD ["sh", "-c", "python backend/manage.py migrate --fake-initial --noinput && gunicorn hydroai.wsgi:application --bind 0.0.0.0:3000 --workers 2"]

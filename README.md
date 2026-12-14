@@ -1,7 +1,7 @@
 # HydroAI Groundwater Siting
 
 HydroAI is a research and planning application for exploring potential borehole
-sites. It combines an interactive satellite map, a Node.js analysis API, a
+sites. It combines an interactive satellite map, a Django API, a
 PostgreSQL-backed data store, rainfall and water-body lookups, and optional
 vertical electrical sounding (VES) uploads.
 
@@ -11,13 +11,9 @@ regulatory approval.
 
 ## Architecture
 
-- `server.js` + `server/` — Express API: site analysis, accounts and sessions,
-  provider profiles, quote requests, the evidence registry, and the admin API.
-- `server/postgres.js` — PostgreSQL store: schema creation, first-run seed,
-  hydration, and write-through persistence for every mutation.
-- `server/store.js` — shared seed data and an in-memory fallback used when
-  `DATABASE_URL` is absent (local development only; nothing persists).
-- `frontend/` — React + Vite SPA served by the same Express process.
+- `backend/` — Django API, PostgreSQL models/migrations, authentication, site
+  analysis, provider profiles, quotes, evidence, and admin API.
+- `frontend/` — React + Vite SPA served by the Django application.
   `frontend/src/platformData.js` is the single data/auth client for the API.
 
 ## Features
@@ -34,10 +30,12 @@ regulatory approval.
 - Drilling-provider directory, customer quote requests, and a driller portal.
 - Evidence registry with review statuses, plus an admin portal over users,
   boreholes, fault lines, providers, quotes, evidence, settings, and audit logs.
+- Django's built-in database admin at `/django-admin/`, alongside the existing
+  React admin portal at `/admin`.
 
 ## Requirements
 
-- Node.js 20+ and npm.
+- Python 3.12+, Node.js 20+, and npm.
 - Docker Engine with Compose (for the bundled PostgreSQL + app stack), or your
   own PostgreSQL 14+ instance.
 
@@ -49,7 +47,7 @@ docker compose up --build
 
 Open <http://localhost:8080>. The stack starts:
 
-- `hydroai` — Express API + built frontend (port `${APP_PORT:-8080}`).
+- `hydroai` — Django API + built frontend (port `${APP_PORT:-8080}`).
 - `db` — `postgres:16-alpine` with a named volume (`hydroai_pgdata`).
 
 On first startup against an empty database, the server creates its schema and
@@ -67,16 +65,21 @@ values for the app container.
 ```bash
 npm install
 npm run build:frontend
-npm start          # node server.js; uses Postgres when DATABASE_URL is set
+python -m venv backend/.venv
+backend/.venv/bin/pip install -r backend/requirements.txt
+backend/.venv/bin/python backend/manage.py migrate
+backend/.venv/bin/python backend/manage.py createsuperuser
+backend/.venv/bin/python backend/manage.py runserver 0.0.0.0:3000
 ```
 
-If `DATABASE_URL` is unset, the server logs a warning and runs with the
-in-memory store: the app works, but nothing persists across restarts. Point
-`DATABASE_URL` at any PostgreSQL instance and the schema/seed bootstrap runs
-automatically.
+The local default is SQLite (`backend/hydroai.sqlite3`). Set `DATABASE_URL` to
+a PostgreSQL connection string before running migrations to use PostgreSQL.
+Schema migrations and first-run sample data are applied by Django.
+Open `http://localhost:3000/django-admin/` and sign in with the Django
+superuser you created; the React portal remains at `http://localhost:3000/admin`.
 
-For the Vite dev server (`npm run dev --workspace frontend`), the frontend
-targets `http://localhost:3000` when it detects the Vite port.
+For the Vite dev server, run `npm run dev` from the repository root. It targets
+the API at `http://localhost:3000`.
 
 ## Accounts and Google sign-in
 
@@ -90,7 +93,7 @@ the primary sign-up/sign-in path, with Google as a second, optional method:
 - Google: Google Identity Services button → server-side ID token verification
   at `POST /auth/google` → session cookie.
 
-The server ships with the platform's Google OAuth 2.0 Web client ID as the
+The API ships with the platform's Google OAuth 2.0 Web client ID as the
 default for `HYDROAI_GOOGLE_CLIENT_ID`, so the Google option activates as soon
 as each serving origin (for example `http://localhost:8090` and your
 production origin) is listed under that client's *Authorized JavaScript
@@ -100,7 +103,7 @@ origins* in Google Cloud Console → APIs & Services → Credentials.
 auto-promoted to the administrator role on its first Google sign-in; the Admin
 portal requires that role.
 
-Seeded local accounts (in-memory or first-run Postgres): admin
+Seeded local accounts (first-run SQLite or Postgres): admin
 `admin@hydroai.local` / `HydroAdmin2026!`, customer
 `customer@hydroai.local` / `CustomerPass2026!`, provider
 `provider@hydroai.local` / `ProviderPass2026!`. Change or remove these before
@@ -130,7 +133,7 @@ request carries it in the `X-Evidence-API-Key` header.
 
 | Variable | Purpose | Default |
 | --- | --- | --- |
-| `DATABASE_URL` | PostgreSQL connection string | unset → in-memory store |
+| `DATABASE_URL` | PostgreSQL connection string | unset → local SQLite |
 | `HYDROAI_GOOGLE_CLIENT_ID` | Google OAuth 2.0 Web client ID | unset → Google sign-in disabled |
 | `HYDROAI_BOOTSTRAP_ADMIN_EMAIL` | Google account promoted to admin | `joshuaguda281@gmail.com` |
 | `HYDROAI_SEARCH_RADIUS_M` | Nearby borehole search radius | `10000` |
@@ -139,6 +142,8 @@ request carries it in the `X-Evidence-API-Key` header.
 | `HYDROAI_AUTH_COOKIE_SECURE` | Require HTTPS for the session cookie | `false` |
 | `HYDROAI_EVIDENCE_API_KEY` | Shared secret enabling evidence writes | unset → disabled |
 | `APP_PORT` / `PORT` | Host / container ports | `8080` / `3000` |
+| `DJANGO_SECRET_KEY` | Django signing key | development-only fallback |
+| `DJANGO_ALLOWED_HOSTS` | Comma-separated Django hosts | `*` locally |
 
 ## VES CSV format
 
@@ -151,12 +156,13 @@ layers.
 ```bash
 npm run lint            # frontend lint
 npm run build           # frontend production build
-node --check server.js server/routes.js server/store.js server/postgres.js
+PYTHONPATH=backend backend/.venv/bin/python backend/manage.py check
+PYTHONPATH=backend backend/.venv/bin/python backend/manage.py test api
 ```
 
 ## Deployment note
 
 The repository also contains a `vercel.json` for a frontend-only Vercel
-preview. That preview cannot reach the Express/Postgres backend, so accounts,
+preview. That preview cannot reach the Django/Postgres backend, so accounts,
 quotes, and admin features require the Docker deployment (or a separately
 hosted API origin configured via `VITE_API_URL` / `VITE_AUTH_API_URL`).

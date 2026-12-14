@@ -2,6 +2,8 @@
 **/_uv/
 __pycache__/
 *.py[cod]
+*.sqlite
+*.sqlite3
 .env
 .env.*
 !.env.example

@@ -10,15 +10,7 @@
     "build:frontend": "npm run build --workspace=frontend",
     "build": "npm run build:frontend",
     "lint": "npm run lint --workspace=frontend",
-    "dev": "node server.js",
-    "start": "node server.js"
-  },
-  "dependencies": {
-    "cookie-parser": "^1.4.7",
-    "eslint": "^10.16.0",
-    "express": "^4.21.2",
-    "google-auth-library": "^9.15.1",
-    "multer": "^1.4.5-lts.2",
-    "pg": "^8.13.1"
+    "dev": "npm run dev --workspace=frontend",
+    "start": "python backend/manage.py runserver 0.0.0.0:3000"
   }
 }

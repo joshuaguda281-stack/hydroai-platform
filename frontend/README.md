@@ -1,8 +1,8 @@
 # HydroAI frontend
 
 This React and Vite application provides the HydroAI map-based groundwater
-siting interface. It calls the FastAPI service at `VITE_API_URL` (defaults to
-`http://localhost:8000/analyze-site`).
+siting interface. It calls the Django API at `VITE_API_URL` (defaults to the
+same origin; the local backend listens on port `3000`).
 
 ```bash
 npm ci

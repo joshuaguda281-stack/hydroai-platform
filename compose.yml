@@ -22,7 +22,6 @@
 services:
   db:
     image: postgres:16-alpine
-    container_name: hydroai-db
     restart: unless-stopped
     environment:
       POSTGRES_USER: "${POSTGRES_USER:-hydroai}"
@@ -42,7 +41,6 @@ services:
       context: .
       dockerfile: Dockerfile
     image: hydroai-platform:latest
-    container_name: hydroai
     restart: unless-stopped
     ports:
       - "${APP_PORT:-8080}:${PORT:-3000}"
@@ -52,6 +50,8 @@ services:
     environment:
       PORT: "${PORT:-3000}"
       DATABASE_URL: "postgres://${POSTGRES_USER:-hydroai}:${POSTGRES_PASSWORD:-hydroai}@db:5432/${POSTGRES_DB:-hydroai}"
+      DJANGO_SECRET_KEY: "${DJANGO_SECRET_KEY:-local-compose-only-change-me}"
+      DJANGO_ALLOWED_HOSTS: "${DJANGO_ALLOWED_HOSTS:-localhost,127.0.0.1,hydroai}"
       HYDROAI_CORS_ORIGINS: "${HYDROAI_CORS_ORIGINS:-}"
       HYDROAI_SESSION_TTL_HOURS: "${HYDROAI_SESSION_TTL_HOURS:-168}"
       HYDROAI_AUTH_COOKIE_SECURE: "${HYDROAI_AUTH_COOKIE_SECURE:-false}"

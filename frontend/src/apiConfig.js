@@ -1,10 +1,10 @@
 export function getApiBaseUrl() {
   const envAuthUrl = (import.meta.env.VITE_AUTH_API_URL || "").trim();
-  if (envAuthUrl && !envAuthUrl.includes("localhost:8000") && !envAuthUrl.includes("127.0.0.1:8000")) {
+  if (envAuthUrl) {
     return envAuthUrl.replace(/\/$/, "");
   }
   const envApiUrl = (import.meta.env.VITE_API_URL || "").trim();
-  if (envApiUrl && !envApiUrl.includes("localhost:8000") && !envApiUrl.includes("127.0.0.1:8000")) {
+  if (envApiUrl) {
     try {
       return new URL(envApiUrl).origin;
     } catch {
@@ -22,7 +22,7 @@ export function getApiBaseUrl() {
 
 export function getAnalyzeApiUrl() {
   const envApiUrl = (import.meta.env.VITE_API_URL || "").trim();
-  if (envApiUrl && !envApiUrl.includes("localhost:8000") && !envApiUrl.includes("127.0.0.1:8000")) {
+  if (envApiUrl) {
     return envApiUrl;
   }
   const base = getApiBaseUrl();

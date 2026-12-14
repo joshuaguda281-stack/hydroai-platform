@@ -1,5 +1,5 @@
 // Platform data & account layer.
-// All persistence and authentication now flows through the HydroAI Express
+// All persistence and authentication now flows through the HydroAI Django
 // backend (Postgres-backed). This module keeps the export names the React
 // components already use, so swapping Firestore for the platform API needed
 // no component-side data-call changes.
