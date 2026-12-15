@@ -1883,3 +1883,215 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* ==========================================================================
+   GOOGLE MAPS PLATFORM & GEMINI AI HYDROGEOLOGICAL COCKPIT EXTENSIONS
+   ========================================================================== */
+
+/* GMP Quota Alert Banner (Tier 2 defense) */
+.gmp-quota-banner {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 90%;
+  padding: 8px 14px;
+  background: rgba(15, 23, 42, 0.95);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(245, 158, 11, 0.6);
+  border-radius: 8px;
+  color: #fef3c7;
+  font-size: 11.5px;
+  font-weight: 500;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5);
+  animation: slideDownFade 300ms ease-out;
+}
+
+@keyframes slideDownFade {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -10px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+/* Google Map Container Wrapper */
+.google-map-container-wrapper {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: #071626;
+}
+
+/* Active Site Advanced Marker & Sonar Pulse */
+.active-site-advanced-marker {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  cursor: pointer;
+  transform: translate(0, 0);
+}
+
+.marker-sonar-pulse {
+  position: absolute;
+  top: -12px;
+  left: -12px;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(6, 182, 212, 0.4) 0%, rgba(6, 182, 212, 0) 70%);
+  border: 2px solid rgba(6, 182, 212, 0.8);
+  animation: sonarRing 2s cubic-bezier(0.2, 0.8, 0.2, 1) infinite;
+  pointer-events: none;
+}
+
+@keyframes sonarRing {
+  0% {
+    transform: scale(0.6);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1.6);
+    opacity: 0;
+  }
+}
+
+.marker-core-target {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: #071626;
+  border: 2px solid #06b6d4;
+  box-shadow: 0 0 14px rgba(6, 182, 212, 0.7);
+  transition: transform 150ms ease;
+}
+
+.marker-core-target:hover {
+  transform: scale(1.15);
+}
+
+.marker-site-label-tooltip {
+  margin-top: 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 4px 8px;
+  background: rgba(7, 22, 38, 0.94);
+  backdrop-filter: blur(6px);
+  border: 1px solid rgba(6, 182, 212, 0.5);
+  border-radius: 6px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.marker-site-label-tooltip .site-name {
+  font-size: 11px;
+  font-weight: 700;
+  color: #e2e8f0;
+}
+
+.marker-site-label-tooltip .site-coords {
+  font-size: 9.5px;
+  color: #38bdf8;
+}
+
+/* Floating GMP HUD Controls */
+.gmp-map-floating-hud {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.gmp-mode-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 9px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #94a3b8;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  transition: all 150ms ease;
+}
+
+.gmp-mode-btn:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.gmp-mode-btn.is-active {
+  color: #67e8f9;
+  background: rgba(6, 182, 212, 0.2);
+  border-color: rgba(6, 182, 212, 0.5);
+}
+
+/* Map Engine Switcher */
+.map-engine-switch {
+  display: inline-flex;
+  align-items: center;
+  background: rgba(7, 22, 38, 0.85);
+  border: 1px solid rgba(6, 182, 212, 0.4);
+  border-radius: 7px;
+  padding: 2px;
+  margin-right: 4px;
+}
+
+/* Dr. Kiprono AI Topbar Navigation Tab */
+.hydro-nav-tab.hydro-ai-nav-tab {
+  border-color: rgba(6, 182, 212, 0.4);
+  background: linear-gradient(135deg, rgba(6, 182, 212, 0.12) 0%, rgba(14, 116, 144, 0.2) 100%);
+  color: #67e8f9;
+}
+
+.hydro-nav-tab.hydro-ai-nav-tab:hover {
+  background: linear-gradient(135deg, rgba(6, 182, 212, 0.22) 0%, rgba(14, 116, 144, 0.35) 100%);
+  border-color: rgba(6, 182, 212, 0.7);
+}
+
+.hydro-nav-tab.hydro-ai-nav-tab.is-active {
+  background: #0891b2;
+  color: #ffffff;
+  border-color: #06b6d4;
+  box-shadow: 0 0 12px rgba(6, 182, 212, 0.4);
+}
+
+/* Fallback Warning Box */
+.google-map-fallback-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+  background: #0f172a;
+  color: #e2e8f0;
+  border-radius: 8px;
+  margin: 16px;
+}
+
+/* Animation utilities */
+@keyframes spinSlow {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.animate-spin-slow {
+  animation: spinSlow 12s linear infinite;
+}
+

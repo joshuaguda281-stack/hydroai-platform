@@ -185,6 +185,8 @@ function requestGoogleCredential(clientId) {
           },
           auto_select: false,
           cancel_on_tap_outside: false,
+          use_fedcm_for_prompt: false,
+          use_fedcm_for_button: false,
         });
         window.google.accounts.id.renderButton(buttonHost, {
           theme: "outline",
@@ -192,7 +194,15 @@ function requestGoogleCredential(clientId) {
           width: 280,
           text: "continue_with",
         });
-        window.google.accounts.id.prompt();
+        let isTopWindow = false;
+        try {
+          isTopWindow = window.self === window.top;
+        } catch {
+          isTopWindow = false;
+        }
+        if (isTopWindow) {
+          window.google.accounts.id.prompt();
+        }
       })
       .catch(reject);
   });

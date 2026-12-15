@@ -54,6 +54,10 @@ import VESProfile from "./VESProfile.jsx";
 import BoreholeSchematic from "./BoreholeSchematic.jsx";
 import SiteEngineeringCalculator from "./SiteEngineeringCalculator.jsx";
 import AdminPortal from "./AdminPortal.jsx";
+import GoogleMapView from "./GoogleMapView.jsx";
+import GeminiAssistantDrawer from "./GeminiAssistantDrawer.jsx";
+import AiDashboard from "./AiDashboard.jsx";
+import { AI_ROLES } from "./hydroAdvisorConfig.js";
 
 import { getAnalyzeApiUrl, getGeolocateIpUrl, getSpatialLayersUrl } from "./apiConfig.js";
 import {
@@ -480,10 +484,242 @@ export default function App() {
   const [savedSites, setSavedSites] = useState(() => loadStoredSites());
   const [compareOpen, setCompareOpen] = useState(false);
 
+  // Google Maps Platform & Unified HydroAI Advisor State
+  const [mapsApiKey, setMapsApiKey] = useState(
+    () => (typeof import.meta !== "undefined" && import.meta.env?.VITE_GOOGLE_MAPS_API_KEY) || ""
+  );
+  const [mapEngine, setMapEngine] = useState("google");
+  const [gmpQuotaExceeded, setGmpQuotaExceeded] = useState(false);
+  const [isAssistantOpen, setIsAssistantOpen] = useState(false);
+
+  const [advisorRole, setAdvisorRole] = useState(AI_ROLES[0]);
+  const [advisorBriefing, setAdvisorBriefing] = useState(null);
+  const [advisorBriefingLoading, setAdvisorBriefingLoading] = useState(false);
+  const [advisorBriefingError, setAdvisorBriefingError] = useState("");
+  const [advisorEngineLabel, setAdvisorEngineLabel] = useState("Hydro-Core Spatial AI");
+  const [advisorChatLoading, setAdvisorChatLoading] = useState(false);
+  const [advisorMessages, setAdvisorMessages] = useState(() => [
+    {
+      id: "advisor-init",
+      sender: "ai",
+      roleId: AI_ROLES[0].id,
+      roleName: AI_ROLES[0].name,
+      text: AI_ROLES[0].starter,
+      places: [],
+      timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+    },
+  ]);
+
   const reportSectionRef = React.useRef(null);
 
   const API_URL = getAnalyzeApiUrl();
   const area = placeLabel.split(",").slice(0, 2).join(",").trim() || "selected site";
+
+  const refreshAdvisorBriefing = async (
+    targetLat = coords.lat,
+    targetLng = coords.lng,
+    targetArea = area
+  ) => {
+    setAdvisorBriefingLoading(true);
+    setAdvisorBriefingError("");
+    try {
+      const qs = new URLSearchParams({
+        lat: String(targetLat),
+        lng: String(targetLng),
+        area: targetArea || "Selected Site",
+      });
+      const res = await fetch(`/api/ai/briefing?${qs.toString()}`);
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.detail || "Unable to compute site briefing");
+      }
+      const data = await res.json();
+      setAdvisorBriefing(data);
+    } catch (err) {
+      setAdvisorBriefingError(err instanceof Error ? err.message : "Failed to load AI briefing.");
+    } finally {
+      setAdvisorBriefingLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    let active = true;
+    const qs = new URLSearchParams({
+      lat: String(coords.lat),
+      lng: String(coords.lng),
+      area: area || "Selected Site",
+    });
+    fetch(`/api/ai/briefing?${qs.toString()}`)
+      .then(async (res) => {
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}));
+          throw new Error(errData.detail || "Unable to compute site briefing");
+        }
+        return res.json();
+      })
+      .then((data) => {
+        if (active) {
+          setAdvisorBriefing(data);
+          setAdvisorBriefingError("");
+        }
+      })
+      .catch((err) => {
+        if (active) {
+          setAdvisorBriefingError(err instanceof Error ? err.message : "Failed to load AI briefing.");
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [coords.lat, coords.lng, area]);
+
+  const switchAdvisorRole = (role) => {
+    setAdvisorRole(role);
+    setAdvisorMessages((prev) => [
+      ...prev,
+      {
+        id: `role-${Date.now()}`,
+        sender: "system",
+        text: `Active AI Advisor switched to ${role.name} · ${role.title}`,
+      },
+      {
+        id: `welcome-${Date.now()}`,
+        sender: "ai",
+        roleId: role.id,
+        roleName: role.name,
+        text: role.starter,
+        places: [],
+        timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      },
+    ]);
+  };
+
+  const clearAdvisorMessages = () => {
+    setAdvisorMessages([
+      {
+        id: `reset-${Date.now()}`,
+        sender: "ai",
+        roleId: advisorRole.id,
+        roleName: advisorRole.name,
+        text: advisorRole.starter,
+        places: [],
+        timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      },
+    ]);
+  };
+
+  const sendAdvisorMessage = async (textToSend) => {
+    const query = String(textToSend || "").trim();
+    if (!query || advisorChatLoading) return;
+
+    const userMsg = {
+      id: `u-${Date.now()}`,
+      sender: "user",
+      text: query,
+      timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+    };
+
+    const history = advisorMessages
+      .filter(
+        (m) =>
+          (m.sender === "user" || m.sender === "ai") &&
+          m.id !== "advisor-init" &&
+          !String(m.id).startsWith("welcome-") &&
+          !String(m.id).startsWith("reset-")
+      )
+      .slice(-6)
+      .map((m) => ({
+        role: m.sender === "user" ? "user" : "model",
+        text: m.text,
+      }));
+
+    setAdvisorMessages((prev) => [...prev, userMsg]);
+    setAdvisorChatLoading(true);
+
+    try {
+      const res = await fetch("/api/ai/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          message: query,
+          role: advisorRole.id,
+          latitude: coords.lat,
+          longitude: coords.lng,
+          siteContext: {
+            lat: coords.lat,
+            lng: coords.lng,
+            area: area || "Kenya Site",
+            hitProbability:
+              report?.hit_probability ??
+              (advisorBriefing ? advisorBriefing.metrics.hitProbabilityPct / 100 : null),
+            estimatedDepthM: report?.estimated_depth_m ?? advisorBriefing?.metrics.depthRangeM?.[1],
+            estimatedSwlM: report?.estimated_swl_m ?? advisorBriefing?.metrics.staticWaterLevelM,
+            rechargeRateMm: report ? report.recharge_rate_mm_yr : null,
+            fluorideRisk: report ? report.fluoride_risk : null,
+            isOpenWater: report ? report.is_open_water : false,
+          },
+          history,
+        }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || data.detail || `HTTP ${res.status}`);
+      }
+
+      if (data.engineLabel) {
+        setAdvisorEngineLabel(data.engineLabel);
+      }
+      if (data.briefing) {
+        setAdvisorBriefing(data.briefing);
+      }
+
+      setAdvisorMessages((prev) => [
+        ...prev,
+        {
+          id: `ai-${Date.now()}`,
+          sender: "ai",
+          roleId: advisorRole.id,
+          roleName: advisorRole.name,
+          text: data.reply || "Analysis complete.",
+          places: Array.isArray(data.places) ? data.places : [],
+          timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        },
+      ]);
+    } catch (err) {
+      setAdvisorMessages((prev) => [
+        ...prev,
+        {
+          id: `err-${Date.now()}`,
+          sender: "system",
+          isError: true,
+          text: `Advisor service notice: ${err instanceof Error ? err.message : "Failed to reach AI hydrogeologist service."}`,
+        },
+      ]);
+    } finally {
+      setAdvisorChatLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!mapsApiKey) {
+      fetch("/api/maps/config")
+        .then((res) => (res.ok ? res.json() : null))
+        .then((cfg) => {
+          if (cfg?.apiKey) setMapsApiKey(cfg.apiKey);
+        })
+        .catch(() => {});
+    }
+
+    const handleQuotaExceeded = (e) => {
+      console.warn("GMP Quota exceeded, automatically switching to Leaflet:", e?.detail);
+      setGmpQuotaExceeded(true);
+      setMapEngine("leaflet");
+    };
+
+    window.addEventListener("gmp-quota-exceeded", handleQuotaExceeded);
+    return () => window.removeEventListener("gmp-quota-exceeded", handleQuotaExceeded);
+  }, [mapsApiKey]);
 
   useEffect(() => {
     fetchPublicSettingsFromFirestore()
@@ -954,6 +1190,18 @@ export default function App() {
             onClick={() => openPortal("provider")}
           >
             Driller Portal
+          </button>
+
+          <button
+            type="button"
+            className={`hydro-nav-tab hydro-ai-nav-tab ${activeView === "ai-dashboard" ? "is-active" : ""}`}
+            onClick={() => {
+              setIsAssistantOpen(false);
+              setActiveView("ai-dashboard");
+            }}
+            title="Open Unified HydroAI Intelligence Dashboard & Advisor"
+          >
+            <Activity size={14} /> AI Dashboard
           </button>
 
           {accountUser?.role === "admin" ? (
@@ -2102,139 +2350,187 @@ export default function App() {
 
           {/* INTERACTIVE SATELLITE & SPATIAL OVERLAY MAP */}
           <main className="hydro-map-stage">
-            <MapContainer
-              center={[coords.lat, coords.lng]}
-              zoom={13}
-              style={{ height: "100%", width: "100%" }}
-            >
-              <LayersControl position="topright">
-                <LayersControl.BaseLayer checked name="Satellite (Esri)">
-                  <TileLayer
-                    attribution="Tiles &copy; Esri"
-                    url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
-                  />
-                </LayersControl.BaseLayer>
-                <LayersControl.BaseLayer name="Street Map (OSM)">
-                  <TileLayer
-                    attribution="&copy; OpenStreetMap contributors"
-                    url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-                  />
-                </LayersControl.BaseLayer>
-              </LayersControl>
+            {gmpQuotaExceeded && (
+              <div className="gmp-quota-banner" role="alert">
+                <AlertTriangle size={15} className="text-amber-400 shrink-0" />
+                <span>
+                  Google Maps Platform demo usage threshold reached. Seamlessly switched to Leaflet / Esri satellite imagery.
+                </span>
+              </div>
+            )}
 
-              <MapController
+            {mapEngine === "google" && mapsApiKey && !gmpQuotaExceeded ? (
+              <GoogleMapView
+                apiKey={mapsApiKey}
                 coords={coords}
-                isMobile={isMobile}
-                activeView={activeView}
-                sidebarExpanded={sidebarExpanded}
-              />
-              <LocationSelector
                 onSelectLocation={(next) => {
                   setCoords(next);
                   setPlaceLabel(`Pinned Site (${next.lat}, ${next.lng})`);
                 }}
+                placeLabel={placeLabel}
+                showRadius={showRadius}
+                showBoreholes={showBoreholes}
+                showFaults={showFaults}
+                spatialLayers={spatialLayers}
+                isMobile={isMobile}
               />
+            ) : (
+              <MapContainer
+                center={[coords.lat, coords.lng]}
+                zoom={13}
+                style={{ height: "100%", width: "100%" }}
+              >
+                <LayersControl position="topright">
+                  <LayersControl.BaseLayer checked name="Satellite (Esri)">
+                    <TileLayer
+                      attribution="Tiles &copy; Esri"
+                      url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+                    />
+                  </LayersControl.BaseLayer>
+                  <LayersControl.BaseLayer name="Street Map (OSM)">
+                    <TileLayer
+                      attribution="&copy; OpenStreetMap contributors"
+                      url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                    />
+                  </LayersControl.BaseLayer>
+                </LayersControl>
 
-              {/* Selected site marker & 500m radius */}
-              <Marker position={[coords.lat, coords.lng]}>
-                <Popup>
-                  <strong>{placeLabel}</strong>
-                  <br />
-                  <span className="mono-tabular">
-                    {coords.lat}, {coords.lng}
-                  </span>
-                </Popup>
-              </Marker>
-
-              {showRadius && (
-                <Circle
-                  center={[coords.lat, coords.lng]}
-                  radius={500}
-                  pathOptions={{ color: "#38bdf8", weight: 2, fillOpacity: 0.14 }}
+                <MapController
+                  coords={coords}
+                  isMobile={isMobile}
+                  activeView={activeView}
+                  sidebarExpanded={sidebarExpanded}
                 />
-              )}
+                <LocationSelector
+                  onSelectLocation={(next) => {
+                    setCoords(next);
+                    setPlaceLabel(`Pinned Site (${next.lat}, ${next.lng})`);
+                  }}
+                />
 
-              {/* Reference Borehole Overlays */}
-              {showBoreholes &&
-                spatialLayers.boreholes.map((bh) => (
-                  <CircleMarker
-                    key={`bh-${bh.id}`}
-                    center={[bh.latitude, bh.longitude]}
-                    radius={7}
-                    pathOptions={{
-                      color: bh.is_successful ? "#059669" : "#dc2626",
-                      fillColor: bh.is_successful ? "#34d399" : "#f87171",
-                      fillOpacity: 0.9,
-                      weight: 2,
-                    }}
-                  >
-                    <Popup>
-                      <div style={{ minWidth: 185 }}>
-                        <strong style={{ display: "block", fontSize: 13 }}>
-                          {bh.site_code} · {bh.area_name}
-                        </strong>
-                        <div style={{ fontSize: 11.5, marginTop: 4, color: "#334155" }}>
-                          Status:{" "}
-                          <strong style={{ color: bh.is_successful ? "#059669" : "#dc2626" }}>
-                            {bh.is_successful ? "Successful" : "Dry / Low Yield"}
-                          </strong>
-                          <br />
-                          Depth: <span className="mono-tabular">{bh.total_depth_m} m</span> · Yield:{" "}
-                          <span className="mono-tabular">{bh.yield_m3_hr} m³/hr</span>
-                          {bh.high_fluoride && (
-                            <div style={{ color: "#b45309", fontWeight: 700, marginTop: 3 }}>
-                              High Fluoride Zone Alert
-                            </div>
-                          )}
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setCoords({ lat: bh.latitude, lng: bh.longitude });
-                            setPlaceLabel(`${bh.site_code} (${bh.area_name})`);
-                          }}
-                          style={{
-                            marginTop: 8,
-                            padding: "5px 9px",
-                            borderRadius: 6,
-                            border: "none",
-                            background: "#0e7490",
-                            color: "#fff",
-                            fontSize: 11,
-                            fontWeight: 700,
-                          }}
-                        >
-                          Use Site Coordinate
-                        </button>
-                      </div>
-                    </Popup>
-                  </CircleMarker>
-                ))}
+                {/* Selected site marker & 500m radius */}
+                <Marker position={[coords.lat, coords.lng]}>
+                  <Popup>
+                    <strong>{placeLabel}</strong>
+                    <br />
+                    <span className="mono-tabular">
+                      {coords.lat}, {coords.lng}
+                    </span>
+                  </Popup>
+                </Marker>
 
-              {/* Fault Lineament Overlays */}
-              {showFaults &&
-                spatialLayers.fault_lines.map((fl) =>
-                  Array.isArray(fl.coordinates) && fl.coordinates.length >= 2 ? (
-                    <Polyline
-                      key={`fl-${fl.id}`}
-                      positions={fl.coordinates}
+                {showRadius && (
+                  <Circle
+                    center={[coords.lat, coords.lng]}
+                    radius={500}
+                    pathOptions={{ color: "#38bdf8", weight: 2, fillOpacity: 0.14 }}
+                  />
+                )}
+
+                {/* Reference Borehole Overlays */}
+                {showBoreholes &&
+                  spatialLayers.boreholes.map((bh) => (
+                    <CircleMarker
+                      key={`bh-${bh.id}`}
+                      center={[bh.latitude, bh.longitude]}
+                      radius={7}
                       pathOptions={{
-                        color: "#f59e0b",
-                        weight: 3,
-                        dashArray: "7 5",
-                        opacity: 0.9,
+                        color: bh.is_successful ? "#059669" : "#dc2626",
+                        fillColor: bh.is_successful ? "#34d399" : "#f87171",
+                        fillOpacity: 0.9,
+                        weight: 2,
                       }}
                     >
                       <Popup>
-                        <strong>Fault Lineament:</strong> {fl.name}
+                        <div style={{ minWidth: 185 }}>
+                          <strong style={{ display: "block", fontSize: 13 }}>
+                            {bh.site_code} · {bh.area_name}
+                          </strong>
+                          <div style={{ fontSize: 11.5, marginTop: 4, color: "#334155" }}>
+                            Status:{" "}
+                            <strong style={{ color: bh.is_successful ? "#059669" : "#dc2626" }}>
+                              {bh.is_successful ? "Successful" : "Dry / Low Yield"}
+                            </strong>
+                            <br />
+                            Depth: <span className="mono-tabular">{bh.total_depth_m} m</span> · Yield:{" "}
+                            <span className="mono-tabular">{bh.yield_m3_hr} m³/hr</span>
+                            {bh.high_fluoride && (
+                              <div style={{ color: "#b45309", fontWeight: 700, marginTop: 3 }}>
+                                High Fluoride Zone Alert
+                              </div>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setCoords({ lat: bh.latitude, lng: bh.longitude });
+                              setPlaceLabel(`${bh.site_code} (${bh.area_name})`);
+                            }}
+                            style={{
+                              marginTop: 8,
+                              padding: "5px 9px",
+                              borderRadius: 6,
+                              border: "none",
+                              background: "#0e7490",
+                              color: "#fff",
+                              fontSize: 11,
+                              fontWeight: 700,
+                            }}
+                          >
+                            Use Site Coordinate
+                          </button>
+                        </div>
                       </Popup>
-                    </Polyline>
-                  ) : null
-                )}
-            </MapContainer>
+                    </CircleMarker>
+                  ))}
+
+                {/* Fault Lineament Overlays */}
+                {showFaults &&
+                  spatialLayers.fault_lines.map((fl) =>
+                    Array.isArray(fl.coordinates) && fl.coordinates.length >= 2 ? (
+                      <Polyline
+                        key={`fl-${fl.id}`}
+                        positions={fl.coordinates}
+                        pathOptions={{
+                          color: "#f59e0b",
+                          weight: 3,
+                          dashArray: "7 5",
+                          opacity: 0.9,
+                        }}
+                      >
+                        <Popup>
+                          <strong>Fault Lineament:</strong> {fl.name}
+                        </Popup>
+                      </Polyline>
+                    ) : null
+                  )}
+              </MapContainer>
+            )}
 
             {/* Map Layer Toggle HUD */}
             <div className="map-layer-hud" role="group" aria-label="Map overlay toggles">
+              <div className="map-engine-switch">
+                <button
+                  type="button"
+                  className={`map-layer-toggle ${mapEngine === "google" && !gmpQuotaExceeded ? "is-on" : ""}`}
+                  onClick={() => setMapEngine("google")}
+                  disabled={gmpQuotaExceeded}
+                  title="Google Maps Platform high-resolution satellite imagery"
+                >
+                  <Satellite size={12} />
+                  <span>Google HD</span>
+                </button>
+                <button
+                  type="button"
+                  className={`map-layer-toggle ${mapEngine === "leaflet" || gmpQuotaExceeded ? "is-on" : ""}`}
+                  onClick={() => setMapEngine("leaflet")}
+                  title="Leaflet Esri world imagery"
+                >
+                  <Layers size={12} />
+                  <span>Leaflet</span>
+                </button>
+              </div>
+
               <button
                 type="button"
                 className={`map-layer-toggle ${showBoreholes ? "is-on" : ""}`}
@@ -2291,6 +2587,29 @@ export default function App() {
               accountUser={accountUser}
               onAccountChange={setAccountUser}
               onBackToSite={() => setActiveView("analysis")}
+            />
+          ) : activeView === "ai-dashboard" ? (
+            <AiDashboard
+              roles={AI_ROLES}
+              selectedRole={advisorRole}
+              onSelectRole={switchAdvisorRole}
+              messages={advisorMessages}
+              chatLoading={advisorChatLoading}
+              engineLabel={advisorEngineLabel}
+              onSendMessage={sendAdvisorMessage}
+              onClearChat={clearAdvisorMessages}
+              briefing={advisorBriefing}
+              briefingLoading={advisorBriefingLoading}
+              briefingError={advisorBriefingError}
+              onRefreshBriefing={() => refreshAdvisorBriefing()}
+              coords={coords}
+              area={area}
+              onSelectSite={(nextCoords, nextLabel) => {
+                setCoords(nextCoords);
+                if (nextLabel) setPlaceLabel(nextLabel);
+              }}
+              onOpenMapAnalysis={() => setActiveView("analysis")}
+              onOpenMarketplace={(role) => openPortal(role || "customer")}
             />
           ) : activeView === "showcase" ? (
             <div className="hydro-showcase">
@@ -2607,6 +2926,29 @@ export default function App() {
         />
       )}
 
+      {/* Unified Floating & Dockable HydroAI Advisor (synced with AI Dashboard) */}
+      <GeminiAssistantDrawer
+        roles={AI_ROLES}
+        selectedRole={advisorRole}
+        onSelectRole={switchAdvisorRole}
+        messages={advisorMessages}
+        isLoading={advisorChatLoading}
+        engineLabel={advisorEngineLabel}
+        onSendMessage={sendAdvisorMessage}
+        onClearChat={clearAdvisorMessages}
+        coords={coords}
+        area={area}
+        report={report}
+        briefing={advisorBriefing}
+        isOpen={isAssistantOpen && activeView !== "ai-dashboard"}
+        onClose={() => setIsAssistantOpen(false)}
+        onToggleOpen={() => setIsAssistantOpen((v) => !v)}
+        onOpenDashboard={() => {
+          setIsAssistantOpen(false);
+          setActiveView("ai-dashboard");
+        }}
+        hiddenLauncher={activeView === "ai-dashboard"}
+      />
 
     </div>
   );

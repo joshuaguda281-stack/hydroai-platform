@@ -1,0 +1,7 @@
+{
+  "name": "HydroAI — Groundwater Siting & Hydrogeological Intelligence",
+  "description": "HydroAI combines satellite mapping, borehole and fault-line datasets, 1D VES resistivity inversion, meteorological water-balance telemetry, and licensed driller marketplace tools.",
+  "capabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
