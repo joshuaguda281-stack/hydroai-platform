@@ -45,20 +45,15 @@ regulatory approval.
 docker compose up --build
 ```
 
-Open <http://localhost:8080>. The stack starts:
+Open <http://localhost:8082>. The stack starts:
 
-- `hydroai` — Django API + built frontend (port `${APP_PORT:-8080}`).
-- `db` — `postgres:16-alpine` with a named volume (`hydroai_pgdata`).
+- `hydroai` — Node API + built frontend (port `${APP_PORT:-8082}`).
+- `db` — `postgres:16-alpine` with a named volume (`hydroai_pgdata`), retained
+  for compatibility with existing deployments.
 
-On first startup against an empty database, the server creates its schema and
-loads the sample boreholes, fault lines, provider profiles, evidence records,
-and platform settings. Database files persist across restarts;
-`docker compose down -v` deletes them.
-
-Local database credentials default to user/password/database `hydroai`; set
-`POSTGRES_USER`, `POSTGRES_PASSWORD`, and `POSTGRES_DB` in a root `.env` file
-before the first startup to change them. `DATABASE_URL` is derived from those
-values for the app container.
+The current Node app uses an in-memory store; its app data and sessions do not
+persist across app restarts, and it does not use the PostgreSQL service.
+`APP_PORT` can override the default host port.
 
 ## Local development without Docker
 
@@ -135,17 +130,13 @@ request carries it in the `X-Evidence-API-Key` header.
 
 | Variable | Purpose | Default |
 | --- | --- | --- |
-| `DATABASE_URL` | PostgreSQL connection string | unset → local SQLite |
-| `HYDROAI_GOOGLE_CLIENT_ID` | Google OAuth 2.0 Web client ID | unset → Google sign-in disabled |
+| `HYDROAI_GOOGLE_CLIENT_ID` | Google OAuth 2.0 Web client ID | built-in client ID |
 | `HYDROAI_BOOTSTRAP_ADMIN_EMAIL` | Google account promoted to admin | `joshuaguda281@gmail.com` |
 | `HYDROAI_SEARCH_RADIUS_M` | Nearby borehole search radius | `10000` |
-| `HYDROAI_CORS_ORIGINS` | Allowed frontend origins (comma-separated) | permissive |
-| `HYDROAI_SESSION_TTL_HOURS` | Session lifetime (1–720 hours) | `168` |
 | `HYDROAI_AUTH_COOKIE_SECURE` | Require HTTPS for the session cookie | `false` |
-| `HYDROAI_EVIDENCE_API_KEY` | Shared secret enabling evidence writes | unset → disabled |
-| `APP_PORT` / `PORT` | Host / container ports | `8080` / `3000` |
-| `DJANGO_SECRET_KEY` | Django signing key | development-only fallback |
-| `DJANGO_ALLOWED_HOSTS` | Comma-separated Django hosts | `*` locally |
+| `GEMINI_API_KEY` | Gemini API access for AI features | unset |
+| `VITE_GOOGLE_MAPS_API_KEY` | Google Maps API access | unset |
+| `APP_PORT` / `PORT` | Host / container ports | `8082` / `3000` |
 
 ## VES CSV format
 

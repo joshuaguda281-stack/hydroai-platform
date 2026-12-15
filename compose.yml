@@ -7,11 +7,11 @@
 #   docker compose down                # stop (data volumes persist)
 #   docker compose down -v             # stop + delete volumes (destroys data!)
 #
-# Default URL: http://localhost:8080
-# API docs:    http://localhost:8080/health
+# Default URL: http://localhost:8082
+# API health:  http://localhost:8082/health
 #
 # Environment overrides (create a .env file at the repo root):
-#   APP_PORT=8080                       host port for the web UI
+#   APP_PORT=8082                       host port for the web UI
 #   PORT=3000                           container-internal port
 #   POSTGRES_USER / POSTGRES_PASSWORD / POSTGRES_DB
 #   HYDROAI_CORS_ORIGINS=               comma-separated allowed origins
@@ -43,24 +43,20 @@ services:
     image: hydroai-platform:latest
     restart: unless-stopped
     ports:
-      - "${APP_PORT:-8080}:${PORT:-3000}"
+      - "${APP_PORT:-8082}:${PORT:-3000}"
     depends_on:
       db:
         condition: service_healthy
     environment:
       PORT: "${PORT:-3000}"
-      DATABASE_URL: "postgres://${POSTGRES_USER:-hydroai}:${POSTGRES_PASSWORD:-hydroai}@db:5432/${POSTGRES_DB:-hydroai}"
-      DJANGO_SECRET_KEY: "${DJANGO_SECRET_KEY:-local-compose-only-change-me}"
-      DJANGO_ALLOWED_HOSTS: "${DJANGO_ALLOWED_HOSTS:-localhost,127.0.0.1,hydroai}"
-      HYDROAI_CORS_ORIGINS: "${HYDROAI_CORS_ORIGINS:-}"
-      HYDROAI_SESSION_TTL_HOURS: "${HYDROAI_SESSION_TTL_HOURS:-168}"
       HYDROAI_AUTH_COOKIE_SECURE: "${HYDROAI_AUTH_COOKIE_SECURE:-false}"
       HYDROAI_SEARCH_RADIUS_M: "${HYDROAI_SEARCH_RADIUS_M:-10000}"
       HYDROAI_GOOGLE_CLIENT_ID: "${HYDROAI_GOOGLE_CLIENT_ID:-295498713842-49uq6itcak4h76diksgr32ck0hgjq2qk.apps.googleusercontent.com}"
       HYDROAI_BOOTSTRAP_ADMIN_EMAIL: "${HYDROAI_BOOTSTRAP_ADMIN_EMAIL:-joshuaguda281@gmail.com}"
-      HYDROAI_EVIDENCE_API_KEY: "${HYDROAI_EVIDENCE_API_KEY:-}"
+      GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
+      VITE_GOOGLE_MAPS_API_KEY: "${VITE_GOOGLE_MAPS_API_KEY:-}"
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:${PORT:-3000}/health', timeout=3)"]
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then((r) => { if (!r.ok) process.exit(1); }).catch(() => process.exit(1))"]
       interval: 30s
       timeout: 5s
       retries: 3
