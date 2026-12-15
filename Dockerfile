@@ -4,22 +4,23 @@
 # ─────────────────────────────────────────────────────────────────────────────
 
 # ── Stage 1: build ────────────────────────────────────────────────────────────
-FROM oven/bun:1-alpine AS builder
+FROM node:20-bookworm-slim AS builder
 
 WORKDIR /app
 
 # Copy workspace manifests for layer-cache efficiency
 COPY package.json ./
-COPY frontend/package.json ./frontend/
+COPY package-lock.json ./
+COPY frontend/package.json frontend/package-lock.json ./frontend/
 
-# Install workspace deps via bun (lockfile updates when manifests change)
-RUN bun install
+# Install workspace deps from the committed lockfile
+RUN npm ci
 
 # Copy full source
 COPY . .
 
 # Build the Vite SPA (output → frontend/dist)
-RUN bun run build:frontend
+RUN npm run build:frontend
 
 # ── Stage 2: runtime ──────────────────────────────────────────────────────────
 FROM python:3.12-slim AS runtime

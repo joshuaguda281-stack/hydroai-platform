@@ -76,10 +76,12 @@ The local default is SQLite (`backend/hydroai.sqlite3`). Set `DATABASE_URL` to
 a PostgreSQL connection string before running migrations to use PostgreSQL.
 Schema migrations and first-run sample data are applied by Django.
 Open `http://localhost:3000/django-admin/` and sign in with the Django
-superuser you created; the React portal remains at `http://localhost:3000/admin`.
+superuser you created; the React portal remains at `http://localhost:3000/admin`
+when running the Django server.
 
-For the Vite dev server, run `npm run dev` from the repository root. It targets
-the API at `http://localhost:3000`.
+For Vite hot reload, run `npm run dev` from the repository root. It serves the
+app at `http://localhost:5173` and proxies API requests to Django at
+`http://localhost:3000`, so start Django first.
 
 ## Accounts and Google sign-in
 

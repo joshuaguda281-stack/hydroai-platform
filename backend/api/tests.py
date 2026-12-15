@@ -51,6 +51,15 @@ class BackendApiTests(TestCase):
         session = self.client.get("/auth/session")
         self.assertEqual(session.json()["user"]["email"], "new@example.com")
 
+    def test_signout_clears_the_persistent_session(self):
+        signin = self.sign_in("customer@hydroai.local", "CustomerPass2026!")
+        self.assertEqual(signin.status_code, 200)
+        signout = self.client.post("/auth/signout")
+        self.assertEqual(signout.status_code, 200)
+        self.assertEqual(self.client.cookies["hydroai_session"].value, "")
+        session = self.client.get("/auth/session")
+        self.assertIsNone(session.json()["user"])
+
     def test_spatial_layers_and_evidence_registry_return_seeded_data(self):
         spatial = self.client.get("/spatial-layers").json()
         registry = self.client.get("/api/evidence/registry").json()

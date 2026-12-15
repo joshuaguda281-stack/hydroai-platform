@@ -1353,30 +1353,51 @@ export function AccountDialog({
             ? "Enter your details to request drilling quotes or manage your drilling services."
             : "Sign in with your email and password to access your customer or driller portal."}
         </p>
+        {!isSignup && (
+          <button
+            type="button"
+            className="text-button"
+            onClick={handleGoogleSignIn}
+            disabled={submitting}
+            style={{
+              width: "100%",
+              marginBottom: "14px",
+              border: "1px solid #cbd5e1",
+              borderRadius: "10px",
+              padding: "10px 16px",
+              cursor: "pointer",
+              background: "#fff",
+            }}
+          >
+            {submitting ? "Signing in with Google..." : "Continue with Google"}
+          </button>
+        )}
         <form className="account-form" onSubmit={handleEmailSubmit}>
-          <label>
-            Account type
-            <select
-              value={role}
-              onChange={(event) => setRole(event.target.value)}
-            >
-              <option value="customer">Customer</option>
-              <option value="provider">Drilling company</option>
-            </select>
-          </label>
           {isSignup && (
-            <label>
-              Full name
-              <input
-                type="text"
-                value={name}
-                autoComplete="name"
-                onChange={(event) => setName(event.target.value)}
-                placeholder="Amina Wanjiku"
-                required
-                minLength={2}
-              />
-            </label>
+            <>
+              <label>
+                Account type
+                <select
+                  value={role}
+                  onChange={(event) => setRole(event.target.value)}
+                >
+                  <option value="customer">Customer</option>
+                  <option value="provider">Drilling company</option>
+                </select>
+              </label>
+              <label>
+                Full name
+                <input
+                  type="text"
+                  value={name}
+                  autoComplete="name"
+                  onChange={(event) => setName(event.target.value)}
+                  placeholder="Amina Wanjiku"
+                  required
+                  minLength={2}
+                />
+              </label>
+            </>
           )}
           <label>
             Email address
@@ -1387,6 +1408,7 @@ export function AccountDialog({
               onChange={(event) => setEmail(event.target.value)}
               placeholder="you@example.com"
               required
+              autoFocus
             />
           </label>
           <label>
@@ -1398,7 +1420,7 @@ export function AccountDialog({
               onChange={(event) => setPassword(event.target.value)}
               placeholder={isSignup ? "At least 12 characters" : "Your password"}
               required
-              minLength={12}
+              minLength={isSignup ? 12 : 1}
             />
           </label>
           {error && (
@@ -1420,37 +1442,41 @@ export function AccountDialog({
                 : "Sign in with email"}
           </button>
         </form>
-        <div
-          className="account-divider"
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: "10px",
-            margin: "18px 0 2px",
-            fontSize: "12px",
-            color: "#64748b",
-          }}
-        >
-          <span style={{ flex: 1, height: "1px", background: "#e2e8f0" }} />
-          or continue with Google (optional)
-          <span style={{ flex: 1, height: "1px", background: "#e2e8f0" }} />
-        </div>
-        <button
-          type="button"
-          className="text-button"
-          onClick={handleGoogleSignIn}
-          disabled={submitting}
-          style={{
-            width: "100%",
-            marginTop: "10px",
-            border: "1px solid #cbd5e1",
-            borderRadius: "10px",
-            padding: "10px 16px",
-            cursor: "pointer",
-          }}
-        >
-          {submitting ? "Signing in with Google..." : "Continue with Google"}
-        </button>
+        {isSignup && (
+          <>
+            <div
+              className="account-divider"
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: "10px",
+                margin: "18px 0 2px",
+                fontSize: "12px",
+                color: "#64748b",
+              }}
+            >
+              <span style={{ flex: 1, height: "1px", background: "#e2e8f0" }} />
+              or continue with Google
+              <span style={{ flex: 1, height: "1px", background: "#e2e8f0" }} />
+            </div>
+            <button
+              type="button"
+              className="text-button"
+              onClick={handleGoogleSignIn}
+              disabled={submitting}
+              style={{
+                width: "100%",
+                marginTop: "10px",
+                border: "1px solid #cbd5e1",
+                borderRadius: "10px",
+                padding: "10px 16px",
+                cursor: "pointer",
+              }}
+            >
+              {submitting ? "Signing in with Google..." : "Continue with Google"}
+            </button>
+          </>
+        )}
         <p className="account-switch">
           {isSignup ? "Already have an account?" : "New to HydroAI?"}
           <button

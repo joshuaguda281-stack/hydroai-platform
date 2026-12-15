@@ -277,6 +277,18 @@ def _session_cookie(response, request, token):
     return response
 
 
+def _clear_session_cookie(response, request):
+    secure = (
+        request.is_secure()
+        or request.headers.get("X-Forwarded-Proto") == "https"
+        or os.getenv("HYDROAI_AUTH_COOKIE_SECURE") == "true"
+    )
+    response.delete_cookie(COOKIE_NAME, path="/", samesite="None" if secure else "Lax")
+    if COOKIE_NAME in response.cookies:
+        response.cookies[COOKIE_NAME]["secure"] = secure
+    return response
+
+
 def _create_session(user_id):
     AuthSession.objects.filter(expires_at__lte=timezone.now()).delete()
     token = secrets.token_urlsafe(32)
@@ -514,8 +526,7 @@ def session_profile(request):
     user = _current_user(request)
     response = _json_response({"user": {key: user[key] for key in ("id", "name", "email", "role")} if user else None})
     if user is None and request.COOKIES.get(COOKIE_NAME):
-        secure = request.is_secure() or request.headers.get("X-Forwarded-Proto") == "https" or os.getenv("HYDROAI_AUTH_COOKIE_SECURE") == "true"
-        response.delete_cookie(COOKIE_NAME, path="/", httponly=True, secure=secure, samesite="None" if secure else "Lax")
+        response = _clear_session_cookie(response, request)
     return response
 
 
@@ -525,9 +536,7 @@ def signout(request):
     if token:
         AuthSession.objects.filter(token_hash=_token_hash(token)).delete()
     response = _json_response({"signed_out": True})
-    secure = request.is_secure() or os.getenv("HYDROAI_AUTH_COOKIE_SECURE") == "true"
-    response.delete_cookie(COOKIE_NAME, path="/", httponly=True, secure=secure, samesite="None" if secure else "Lax")
-    return response
+    return _clear_session_cookie(response, request)
 
 
 def google_config(request):

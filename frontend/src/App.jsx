@@ -61,6 +61,7 @@ import {
   fetchSessionUserProfile,
   signOutAccount,
 } from "./platformData.js";
+import "./App.css";
 import "./modern-ui.css";
 
 import markerIcon2x from "leaflet/dist/images/marker-icon-2x.png";
@@ -93,6 +94,20 @@ const SAMPLE_VES_CSV = `ab2,mn2,rho_a
 `;
 
 const RECENT_SITES_STORAGE_KEY = "hydroai_recent_sites_v1";
+
+function scrollToWorkspaceElement(element) {
+  if (!element) return;
+  const sidebar = element.closest(".hydro-sidebar-console");
+  if (sidebar && sidebar.scrollHeight > sidebar.clientHeight) {
+    const offset = element.getBoundingClientRect().top - sidebar.getBoundingClientRect().top;
+    sidebar.scrollTo({
+      top: sidebar.scrollTop + offset - 12,
+      behavior: "smooth",
+    });
+    return;
+  }
+  element.scrollIntoView({ behavior: "smooth", block: "center" });
+}
 
 function loadStoredSites() {
   if (typeof window === "undefined") return [];
@@ -498,11 +513,13 @@ export default function App() {
       })
       .catch((err) => {
         if (active) {
-          setAccountNotice(
-            err instanceof Error
-              ? err.message
-              : "Could not load your account profile."
-          );
+          if (!(err instanceof Error) || err.status !== 401) {
+            setAccountNotice(
+              err instanceof Error
+                ? err.message
+                : "Could not load your account profile."
+            );
+          }
         }
       })
       .finally(() => {
@@ -800,7 +817,7 @@ export default function App() {
       persistSavedSites(updated);
 
       setTimeout(() => {
-        reportSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+        scrollToWorkspaceElement(reportSectionRef.current);
       }, 120);
     } catch (err) {
       setError(
@@ -823,9 +840,11 @@ export default function App() {
 
   const scrollToContractors = () => {
     const el = document.getElementById("contractor-marketplace-section");
-    if (el) {
-      el.scrollIntoView({ behavior: "smooth", block: "start" });
-    }
+    scrollToWorkspaceElement(el);
+  };
+
+  const scrollToLocationSearch = () => {
+    scrollToWorkspaceElement(document.querySelector(".site-search"));
   };
 
   const handleLaunchBasin = async (preset) => {
@@ -864,7 +883,7 @@ export default function App() {
         ).slice(0, 9),
       ]);
       setTimeout(() => {
-        reportSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+        scrollToWorkspaceElement(reportSectionRef.current);
       }, 150);
     } catch {
       // In case of fetch error, the user is still on the analysis map
@@ -883,7 +902,7 @@ export default function App() {
     : 120;
 
   return (
-    <div className="hydro-app-shell">
+    <div className={`hydro-app-shell ${activeView === "analysis" ? "is-analysis-view" : ""}`}>
       {/* 3-ZONE TOP APPLICATION HEADER */}
       <header className="hydro-topbar">
         <button
@@ -1382,7 +1401,9 @@ export default function App() {
                       </div>
                       <h2>Aquifer Feasibility &amp; Borehole Assessment</h2>
                       <p>
-                        {report.core_purpose ||
+                        {report.core_purpose
+                          ? "Preliminary site screening from terrain, regional boreholes, fault proximity, rainfall, ground conditions and VES data where available."
+                          :
                           "Comprehensive hydrogeological evaluation combining satellite elevation, Rift fault lineaments, VES resistivity inversion, and meteorological water balance."}
                       </p>
                     </div>
@@ -1425,6 +1446,13 @@ export default function App() {
                         {report.water_body.water_body_name}
                       </span>
                     )}
+                    <button
+                      type="button"
+                      className="assessment-hero__edit-location"
+                      onClick={scrollToLocationSearch}
+                    >
+                      <MapPin size={13} /> Change site
+                    </button>
                   </div>
 
                   {!isOpenWater && (
@@ -1463,11 +1491,11 @@ export default function App() {
 
                 <div className="report-section-tabs" role="tablist" aria-label="Borehole report sections">
                   {[
-                    { id: "overview", label: "Well & Summary" },
-                    { id: "engineering", label: "Soil & Pump Calc" },
-                    { id: "subsurface", label: "Subsurface & VES" },
-                    { id: "climate", label: "Rainfall & Evidence" },
-                    { id: "all", label: "Full Report" },
+                    { id: "overview", label: "Overview" },
+                    { id: "engineering", label: "Ground & Pump" },
+                    { id: "subsurface", label: "Geology & VES" },
+                    { id: "climate", label: "Rain & Quality" },
+                    { id: "all", label: "All Results" },
                   ].map((t) => (
                     <button
                       key={t.id}

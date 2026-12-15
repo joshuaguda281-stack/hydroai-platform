@@ -60,7 +60,7 @@ services:
       HYDROAI_BOOTSTRAP_ADMIN_EMAIL: "${HYDROAI_BOOTSTRAP_ADMIN_EMAIL:-joshuaguda281@gmail.com}"
       HYDROAI_EVIDENCE_API_KEY: "${HYDROAI_EVIDENCE_API_KEY:-}"
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://localhost:${PORT:-3000}/health"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:${PORT:-3000}/health', timeout=3)"]
       interval: 30s
       timeout: 5s
       retries: 3
