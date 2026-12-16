@@ -216,35 +216,37 @@ class InMemoryStore {
     const now = new Date().toISOString();
 
     // 1. Users
-    this.users = [
-      {
-        id: this.userSeq++,
-        name: "Platform Admin",
-        email: "admin@hydroai.local",
-        password_hash: bcrypt.hashSync("HydroAdmin2026!", 10),
-        role: "admin",
-        is_active: true,
-        created_at: now,
-      },
-      {
-        id: this.userSeq++,
-        name: "Amina Wanjiku",
-        email: "customer@hydroai.local",
-        password_hash: bcrypt.hashSync("CustomerPass2026!", 10),
-        role: "customer",
-        is_active: true,
-        created_at: now,
-      },
-      {
-        id: this.userSeq++,
-        name: "Rift Valley Drillers Ltd",
-        email: "provider@hydroai.local",
-        password_hash: bcrypt.hashSync("ProviderPass2026!", 10),
-        role: "provider",
-        is_active: true,
-        created_at: now,
-      },
-    ];
+    if (process.env.NODE_ENV !== "production") {
+      this.users = [
+        {
+          id: this.userSeq++,
+          name: "Platform Admin",
+          email: "admin@hydroai.local",
+          password_hash: bcrypt.hashSync("HydroAdmin2026!", 10),
+          role: "admin",
+          is_active: true,
+          created_at: now,
+        },
+        {
+          id: this.userSeq++,
+          name: "Amina Wanjiku",
+          email: "customer@hydroai.local",
+          password_hash: bcrypt.hashSync("CustomerPass2026!", 10),
+          role: "customer",
+          is_active: true,
+          created_at: now,
+        },
+        {
+          id: this.userSeq++,
+          name: "Rift Valley Drillers Ltd",
+          email: "provider@hydroai.local",
+          password_hash: bcrypt.hashSync("ProviderPass2026!", 10),
+          role: "provider",
+          is_active: true,
+          created_at: now,
+        },
+      ];
+    }
 
     // 2. Initial Boreholes
     const initialBoreholes: [string, string, number, number, number, number, boolean, boolean][] = [
@@ -339,28 +341,30 @@ class InMemoryStore {
     }
 
     // 4. Provider profile
-    this.providers.push({
-      id: crypto.randomUUID(),
-      user_id: 3,
-      business_name: "Rift Valley HydroDrillers Ltd",
-      contact_phone: "+254 712 345 678",
-      county: "Nairobi",
-      service_areas: ["Nairobi", "Kajiado", "Kiambu", "Machakos"],
-      services: [
-        "Hydrogeological Survey",
-        "Rotary Drilling",
-        "Test Pumping",
-        "Solar Pump Installation",
-      ],
-      rigs_and_equipment:
-        "2x Atlas Copco DTH Rigs (up to 350m), Terrameter SAS 4000 VES",
-      wra_licence_number: "WRA/DRL/0421",
-      nca_registration_number: "NCA-4/W/88912",
-      verification_status: "Verified",
-      availability_status: "Available",
-      created_at: now,
-      updated_at: now,
-    });
+    if (process.env.NODE_ENV !== "production") {
+      this.providers.push({
+        id: crypto.randomUUID(),
+        user_id: 3,
+        business_name: "Rift Valley HydroDrillers Ltd",
+        contact_phone: "+254 712 345 678",
+        county: "Nairobi",
+        service_areas: ["Nairobi", "Kajiado", "Kiambu", "Machakos"],
+        services: [
+          "Hydrogeological Survey",
+          "Rotary Drilling",
+          "Test Pumping",
+          "Solar Pump Installation",
+        ],
+        rigs_and_equipment:
+          "2x Atlas Copco DTH Rigs (up to 350m), Terrameter SAS 4000 VES",
+        wra_licence_number: "WRA/DRL/0421",
+        nca_registration_number: "NCA-4/W/88912",
+        verification_status: "Verified",
+        availability_status: "Available",
+        created_at: now,
+        updated_at: now,
+      });
+    }
 
     // 5. Borehole evidence
     const initialEvidence: [number, string, string, string, string, boolean, number, number, "unreviewed" | "source_supported" | "independently_verified" | "rejected", string | null, string][] = [

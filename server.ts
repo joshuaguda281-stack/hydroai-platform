@@ -7,6 +7,7 @@ import fs from "fs";
 import crypto from "crypto";
 import bcrypt from "bcryptjs";
 import { GoogleGenAI } from "@google/genai";
+import { OAuth2Client } from "google-auth-library";
 import { createServer as createViteServer } from "vite";
 import { store, User } from "./server/store.js";
 import {
@@ -30,14 +31,63 @@ const DEFAULT_GOOGLE_CLIENT_ID =
 const BOOTSTRAP_ADMIN_EMAIL = (
   process.env.HYDROAI_BOOTSTRAP_ADMIN_EMAIL || "joshuaguda281@gmail.com"
 ).toLowerCase();
+type GoogleIdentityPayload = {
+  email?: string;
+  email_verified?: boolean;
+  sub?: string;
+  name?: string;
+};
+const googleAuthClient = new OAuth2Client();
+const allowedCorsOrigins = new Set(
+  (process.env.HYDROAI_CORS_ORIGINS || "")
+    .split(",")
+    .map((origin) => origin.trim())
+    .filter(Boolean)
+);
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
 const app = express();
 
-app.use(cors({ origin: true, credentials: true }));
+app.use(
+  cors({
+    origin: (origin, callback) => callback(null, Boolean(origin && allowedCorsOrigins.has(origin))),
+    credentials: true,
+  })
+);
 app.use(cookieParser());
 app.use(express.json({ limit: "15mb" }));
 app.use(express.urlencoded({ extended: true, limit: "15mb" }));
+
+function isTrustedRequestOrigin(req: Request) {
+  const source = req.get("origin") || req.get("referer");
+  if (!source) return false;
+
+  let origin: string;
+  try {
+    origin = new URL(source).origin;
+  } catch {
+    return false;
+  }
+
+  if (allowedCorsOrigins.has(origin)) return true;
+
+  const protocol = (req.get("x-forwarded-proto") || req.protocol).split(",")[0].trim();
+  try {
+    return origin === new URL(`${protocol}://${req.get("host")}`).origin;
+  } catch {
+    return false;
+  }
+}
+
+app.use((req, res, next) => {
+  if (["GET", "HEAD", "OPTIONS"].includes(req.method)) return next();
+
+  const hasOrigin = Boolean(req.get("origin") || req.get("referer"));
+  if ((!hasOrigin && req.cookies[COOKIE_NAME]) || (hasOrigin && !isTrustedRequestOrigin(req))) {
+    return res.status(403).json({ detail: "Request origin is not allowed." });
+  }
+  next();
+});
 
 // Helper: current user from session cookie
 function getCurrentUser(req: Request): User | null {
@@ -63,6 +113,7 @@ function authRequired(req: Request, res: Response, admin = false): User | null {
 
 function setSessionCookie(res: Response, req: Request, token: string) {
   const secure =
+    process.env.NODE_ENV === "production" ||
     req.secure ||
     req.headers["x-forwarded-proto"] === "https" ||
     process.env.HYDROAI_AUTH_COOKIE_SECURE === "true";
@@ -77,6 +128,7 @@ function setSessionCookie(res: Response, req: Request, token: string) {
 
 function clearSessionCookie(res: Response, req: Request) {
   const secure =
+    process.env.NODE_ENV === "production" ||
     req.secure ||
     req.headers["x-forwarded-proto"] === "https" ||
     process.env.HYDROAI_AUTH_COOKIE_SECURE === "true";
@@ -380,56 +432,65 @@ app.get("/auth/google/config", (_req, res) => {
   res.json({ client_id: clientId });
 });
 
-app.post("/auth/google", (req, res) => {
+app.post("/auth/google", async (req, res) => {
   const { credential, role } = req.body || {};
   if (!credential || typeof credential !== "string" || credential.split(".").length !== 3) {
     return res.status(422).json({ detail: "A Google ID token (credential) is required." });
   }
 
+  const clientId = (process.env.HYDROAI_GOOGLE_CLIENT_ID || DEFAULT_GOOGLE_CLIENT_ID).trim();
+  let decoded: GoogleIdentityPayload | undefined;
   try {
-    const payloadPart = credential.split(".")[1];
-    const decoded = JSON.parse(Buffer.from(payloadPart, "base64url").toString("utf-8"));
-    const email = String(decoded.email || "").toLowerCase();
-    if (!email || decoded.email_verified === false) {
-      return res.status(422).json({ detail: "A verified Google email address is required." });
-    }
-    const name = String(decoded.name || email.split("@")[0]).slice(0, 100);
-    const googleSub = String(decoded.sub || "");
-
-    let user = store.users.find((u) => u.email === email);
-    if (!user) {
-      const userRole =
-        email === BOOTSTRAP_ADMIN_EMAIL ? "admin" : role === "provider" ? "provider" : "customer";
-      user = {
-        id: store.nextUserId(),
-        name,
-        email,
-        google_sub: googleSub || null,
-        role: userRole,
-        is_active: true,
-        created_at: new Date().toISOString(),
-      };
-      store.users.push(user);
-    } else {
-      if (!user.is_active) {
-        return res
-          .status(403)
-          .json({ detail: "This account has been deactivated by an administrator." });
-      }
-      if (googleSub && user.google_sub !== googleSub) {
-        user.google_sub = googleSub;
-      }
-      if (email === BOOTSTRAP_ADMIN_EMAIL && user.role !== "admin") {
-        user.role = "admin";
-      }
-    }
-
-    const token = store.createSession(user.id);
-    setSessionCookie(res, req, token);
-    res.json({ user: userPayload(user) });
-  } catch (err: any) {
-    res.status(401).json({ detail: err.message || "Google sign-in could not be verified." });
+    const ticket = await googleAuthClient.verifyIdToken({ idToken: credential, audience: clientId });
+    decoded = ticket.getPayload();
+  } catch (error) {
+    console.warn(
+      "[auth] Google ID token verification failed:",
+      error instanceof Error ? error.name : "unknown error"
+    );
+    return res.status(401).json({ detail: "Google sign-in could not be verified." });
   }
+
+  if (!decoded?.email || decoded.email_verified !== true || !decoded.sub) {
+    return res.status(401).json({ detail: "A verified Google email address is required." });
+  }
+
+  const email = decoded.email.toLowerCase();
+  const name = String(decoded.name || email.split("@")[0]).slice(0, 100);
+  const googleSub = decoded.sub;
+
+  let user = store.users.find((u) => u.email === email);
+  if (!user) {
+    const userRole =
+      email === BOOTSTRAP_ADMIN_EMAIL ? "admin" : role === "provider" ? "provider" : "customer";
+    user = {
+      id: store.nextUserId(),
+      name,
+      email,
+      google_sub: googleSub,
+      role: userRole,
+      is_active: true,
+      created_at: new Date().toISOString(),
+    };
+    store.users.push(user);
+  } else {
+    if (!user.is_active) {
+      return res
+        .status(403)
+        .json({ detail: "This account has been deactivated by an administrator." });
+    }
+    if (user.google_sub && user.google_sub !== googleSub) {
+      return res.status(403).json({ detail: "This Google account is already linked to another user." });
+    }
+    user.google_sub = googleSub;
+    if (email === BOOTSTRAP_ADMIN_EMAIL && user.role !== "admin") {
+      user.role = "admin";
+    }
+  }
+
+  const token = store.createSession(user.id);
+  setSessionCookie(res, req, token);
+  res.json({ user: userPayload(user) });
 });
 
 // ── Providers ───────────────────────────────────────────────────────────────
@@ -1521,7 +1582,7 @@ async function startServer() {
     });
   }
 
-  const PORT = 3000;
+  const PORT = Number(process.env.PORT || 3000);
   const HOST = "0.0.0.0";
   app.listen(PORT, HOST, () => {
     console.log(`[HydroAI] Unified dev server listening on http://${HOST}:${PORT}`);

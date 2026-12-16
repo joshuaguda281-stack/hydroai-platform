@@ -14,10 +14,10 @@
 #   APP_PORT=8082                       host port for the web UI
 #   PORT=3000                           container-internal port
 #   POSTGRES_USER / POSTGRES_PASSWORD / POSTGRES_DB
-#   HYDROAI_CORS_ORIGINS=               comma-separated allowed origins
-#   HYDROAI_SESSION_TTL_HOURS=168
+#   HYDROAI_CORS_ORIGINS=               comma-separated trusted frontend origins
 #   HYDROAI_GOOGLE_CLIENT_ID=           Google OAuth 2.0 Web client ID (sign-in)
 #   HYDROAI_BOOTSTRAP_ADMIN_EMAIL=      Google account auto-promoted to admin
+#   GEMINI_API_KEY / VITE_GOOGLE_MAPS_API_KEY
 # ─────────────────────────────────────────────────────────────────────────────
 services:
   db:
@@ -49,14 +49,15 @@ services:
         condition: service_healthy
     environment:
       PORT: "${PORT:-3000}"
-      HYDROAI_AUTH_COOKIE_SECURE: "${HYDROAI_AUTH_COOKIE_SECURE:-false}"
+      HYDROAI_AUTH_COOKIE_SECURE: "${HYDROAI_AUTH_COOKIE_SECURE:-true}"
+      HYDROAI_CORS_ORIGINS: "${HYDROAI_CORS_ORIGINS:-}"
       HYDROAI_SEARCH_RADIUS_M: "${HYDROAI_SEARCH_RADIUS_M:-10000}"
       HYDROAI_GOOGLE_CLIENT_ID: "${HYDROAI_GOOGLE_CLIENT_ID:-295498713842-49uq6itcak4h76diksgr32ck0hgjq2qk.apps.googleusercontent.com}"
       HYDROAI_BOOTSTRAP_ADMIN_EMAIL: "${HYDROAI_BOOTSTRAP_ADMIN_EMAIL:-joshuaguda281@gmail.com}"
       GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
       VITE_GOOGLE_MAPS_API_KEY: "${VITE_GOOGLE_MAPS_API_KEY:-}"
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then((r) => { if (!r.ok) process.exit(1); }).catch(() => process.exit(1))"]
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:' + process.env.PORT + '/health').then((r) => { if (!r.ok) process.exit(1); }).catch(() => process.exit(1))"]
       interval: 30s
       timeout: 5s
       retries: 3

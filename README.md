@@ -53,7 +53,8 @@ Open <http://localhost:8082>. The stack starts:
 
 The current Node app uses an in-memory store; its app data and sessions do not
 persist across app restarts, and it does not use the PostgreSQL service.
-`APP_PORT` can override the default host port.
+`APP_PORT` can override the default host port. Production session cookies
+require HTTPS; use a TLS-terminating reverse proxy for remote access.
 
 ## Local development without Docker
 
@@ -80,10 +81,10 @@ app at `http://localhost:5173` and proxies API requests to Django at
 
 ## Accounts and Google sign-in
 
-Accounts live in the `users` table; sessions are `HttpOnly`, `SameSite=Lax`
-cookies backed by the `auth_sessions` table. The account dialogs collect the
-user's own details (name, email, password of 12+ characters, account type) as
-the primary sign-up/sign-in path, with Google as a second, optional method:
+Accounts and sessions currently live in the in-memory store. Session cookies
+are `HttpOnly`; production cookies are `Secure`. The account dialogs collect
+the user's own details (name, email, password of 12+ characters, account type)
+as the primary sign-up/sign-in path, with Google as a second method:
 
 - Email/password: `POST /auth/signup` and `POST /auth/signin` are issued the
   same session cookie.
@@ -100,11 +101,11 @@ origins* in Google Cloud Console → APIs & Services → Credentials.
 auto-promoted to the administrator role on its first Google sign-in; the Admin
 portal requires that role.
 
-Seeded local accounts (first-run SQLite or Postgres): admin
-`admin@hydroai.local` / `HydroAdmin2026!`, customer
-`customer@hydroai.local` / `CustomerPass2026!`, provider
-`provider@hydroai.local` / `ProviderPass2026!`. Change or remove these before
-public exposure.
+Development-only demo accounts are seeded when `NODE_ENV` is not `production`:
+admin `admin@hydroai.local`, customer `customer@hydroai.local`, and provider
+`provider@hydroai.local`. They are not created in the production Docker image.
+The configured Google account becomes an administrator after verified Google
+sign-in.
 
 ## API overview
 
@@ -133,7 +134,8 @@ request carries it in the `X-Evidence-API-Key` header.
 | `HYDROAI_GOOGLE_CLIENT_ID` | Google OAuth 2.0 Web client ID | built-in client ID |
 | `HYDROAI_BOOTSTRAP_ADMIN_EMAIL` | Google account promoted to admin | `joshuaguda281@gmail.com` |
 | `HYDROAI_SEARCH_RADIUS_M` | Nearby borehole search radius | `10000` |
-| `HYDROAI_AUTH_COOKIE_SECURE` | Require HTTPS for the session cookie | `false` |
+| `HYDROAI_AUTH_COOKIE_SECURE` | Require HTTPS for the session cookie | `true` in production |
+| `HYDROAI_CORS_ORIGINS` | Trusted cross-origin frontend origins | unset → same-origin only |
 | `GEMINI_API_KEY` | Gemini API access for AI features | unset |
 | `VITE_GOOGLE_MAPS_API_KEY` | Google Maps API access | unset |
 | `APP_PORT` / `PORT` | Host / container ports | `8082` / `3000` |
@@ -156,6 +158,6 @@ PYTHONPATH=backend backend/.venv/bin/python backend/manage.py test api
 ## Deployment note
 
 The repository also contains a `vercel.json` for a frontend-only Vercel
-preview. That preview cannot reach the Django/Postgres backend, so accounts,
-quotes, and admin features require the Docker deployment (or a separately
-hosted API origin configured via `VITE_API_URL` / `VITE_AUTH_API_URL`).
+preview. That preview cannot reach the API, so accounts, quotes, and admin
+features require the Docker deployment or a separately hosted API with its
+origin explicitly configured in `HYDROAI_CORS_ORIGINS`.
