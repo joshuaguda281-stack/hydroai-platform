@@ -111,12 +111,19 @@ function authRequired(req: Request, res: Response, admin = false): User | null {
   return user;
 }
 
+function shouldUseSecureSessionCookie(req: Request) {
+  if (req.secure || req.headers["x-forwarded-proto"] === "https") {
+    return true;
+  }
+  const secureSetting = process.env.HYDROAI_AUTH_COOKIE_SECURE;
+  return (
+    secureSetting === "true" ||
+    (secureSetting !== "false" && process.env.NODE_ENV === "production")
+  );
+}
+
 function setSessionCookie(res: Response, req: Request, token: string) {
-  const secure =
-    process.env.NODE_ENV === "production" ||
-    req.secure ||
-    req.headers["x-forwarded-proto"] === "https" ||
-    process.env.HYDROAI_AUTH_COOKIE_SECURE === "true";
+  const secure = shouldUseSecureSessionCookie(req);
   res.cookie(COOKIE_NAME, token, {
     maxAge: SESSION_TTL_HOURS * 3600 * 1000,
     httpOnly: true,
@@ -127,11 +134,7 @@ function setSessionCookie(res: Response, req: Request, token: string) {
 }
 
 function clearSessionCookie(res: Response, req: Request) {
-  const secure =
-    process.env.NODE_ENV === "production" ||
-    req.secure ||
-    req.headers["x-forwarded-proto"] === "https" ||
-    process.env.HYDROAI_AUTH_COOKIE_SECURE === "true";
+  const secure = shouldUseSecureSessionCookie(req);
   res.clearCookie(COOKIE_NAME, {
     path: "/",
     secure,

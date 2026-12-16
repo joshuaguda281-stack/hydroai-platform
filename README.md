@@ -107,6 +107,15 @@ admin `admin@hydroai.local`, customer `customer@hydroai.local`, and provider
 The configured Google account becomes an administrator after verified Google
 sign-in.
 
+For a local Docker deployment that needs email/password admin sign-in, set
+`HYDROAI_BOOTSTRAP_LOGIN_EMAIL` and `HYDROAI_BOOTSTRAP_LOGIN_PASSWORD` in the
+untracked root `.env` file. Both values are required together; the password is
+hashed before storage. Do not commit credentials or enable this bootstrap
+account for a publicly accessible deployment. The Docker app uses in-memory
+storage, so recreating its container resets application data.
+For local HTTP testing, set `HYDROAI_AUTH_COOKIE_SECURE=false`; HTTPS requests
+still receive Secure cookies.
+
 ## API overview
 
 `GET /health` reports the storage mode and database status. Notable routes:
@@ -133,6 +142,7 @@ request carries it in the `X-Evidence-API-Key` header.
 | --- | --- | --- |
 | `HYDROAI_GOOGLE_CLIENT_ID` | Google OAuth 2.0 Web client ID | built-in client ID |
 | `HYDROAI_BOOTSTRAP_ADMIN_EMAIL` | Google account promoted to admin | `joshuaguda281@gmail.com` |
+| `HYDROAI_BOOTSTRAP_LOGIN_EMAIL` / `HYDROAI_BOOTSTRAP_LOGIN_PASSWORD` | Optional email/password bootstrap admin pair | unset in production |
 | `HYDROAI_SEARCH_RADIUS_M` | Nearby borehole search radius | `10000` |
 | `HYDROAI_AUTH_COOKIE_SECURE` | Require HTTPS for the session cookie | `true` in production |
 | `HYDROAI_CORS_ORIGINS` | Trusted cross-origin frontend origins | unset → same-origin only |

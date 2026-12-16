@@ -216,17 +216,44 @@ class InMemoryStore {
     const now = new Date().toISOString();
 
     // 1. Users
-    if (process.env.NODE_ENV !== "production") {
-      this.users = [
-        {
-          id: this.userSeq++,
-          name: "Platform Admin",
-          email: "admin@hydroai.local",
-          password_hash: bcrypt.hashSync("HydroAdmin2026!", 10),
-          role: "admin",
-          is_active: true,
-          created_at: now,
-        },
+    const isDevelopment = process.env.NODE_ENV !== "production";
+    const configuredAdminEmail = process.env.HYDROAI_BOOTSTRAP_LOGIN_EMAIL
+      ?.trim()
+      .toLowerCase();
+    const configuredAdminPassword = process.env.HYDROAI_BOOTSTRAP_LOGIN_PASSWORD;
+
+    if (Boolean(configuredAdminEmail) !== Boolean(configuredAdminPassword)) {
+      throw new Error(
+        "HYDROAI_BOOTSTRAP_LOGIN_EMAIL and HYDROAI_BOOTSTRAP_LOGIN_PASSWORD must be set together."
+      );
+    }
+
+    const adminEmail =
+      configuredAdminEmail || (isDevelopment ? "admin@hydroai.local" : undefined);
+    const adminPassword =
+      configuredAdminPassword || (isDevelopment ? "HydroAdmin2026!" : undefined);
+
+    if (adminEmail && adminPassword) {
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(adminEmail)) {
+        throw new Error("HYDROAI_BOOTSTRAP_LOGIN_EMAIL must be a valid email address.");
+      }
+      if (adminPassword.length < 12 || adminPassword.length > 128) {
+        throw new Error("Bootstrap admin password must be between 12 and 128 characters.");
+      }
+
+      this.users.push({
+        id: this.userSeq++,
+        name: "Platform Admin",
+        email: adminEmail,
+        password_hash: bcrypt.hashSync(adminPassword, 10),
+        role: "admin",
+        is_active: true,
+        created_at: now,
+      });
+    }
+
+    if (isDevelopment) {
+      this.users.push(
         {
           id: this.userSeq++,
           name: "Amina Wanjiku",
@@ -244,8 +271,8 @@ class InMemoryStore {
           role: "provider",
           is_active: true,
           created_at: now,
-        },
-      ];
+        }
+      );
     }
 
     // 2. Initial Boreholes
