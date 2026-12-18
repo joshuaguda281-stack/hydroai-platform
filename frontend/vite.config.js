@@ -8,6 +8,17 @@ export default defineConfig({
     apply: 'serve',
   },
   plugins: [react()],
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            { name: 'vendor', test: /node_modules/, minSize: 20000, maxSize: 300000, priority: 10 },
+          ],
+        },
+      },
+    },
+  },
   server: {
     host: '0.0.0.0',
     port: 3000,

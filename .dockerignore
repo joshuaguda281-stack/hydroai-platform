@@ -1,6 +1,10 @@
 .git
 .vercel
+**/.vercel
 artifacts
+backend
+.gmp_cache
+persisted
 **/.env*
 **/.venv
 **/_uv

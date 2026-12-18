@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { lazy, Suspense, useEffect, useState } from "react";
 import {
   MapContainer,
   TileLayer,
@@ -45,19 +45,20 @@ import {
   AccountDialog,
   MarketplaceWorkspace,
   ProviderDirectory,
-  submitQuoteRequestToApi,
 } from "./Marketplace.jsx";
-import EvidenceDashboard from "./EvidenceDashboard.jsx";
-import SiteReportExport from "./SiteReportExport.jsx";
-import GeologicalProfile from "./GeologicalProfile.jsx";
-import VESProfile from "./VESProfile.jsx";
-import BoreholeSchematic from "./BoreholeSchematic.jsx";
-import SiteEngineeringCalculator from "./SiteEngineeringCalculator.jsx";
-import AdminPortal from "./AdminPortal.jsx";
-import GoogleMapView from "./GoogleMapView.jsx";
-import GeminiAssistantDrawer from "./GeminiAssistantDrawer.jsx";
-import AiDashboard from "./AiDashboard.jsx";
+import { submitQuoteRequestToApi } from "./marketplaceApi.js";
+const EvidenceDashboard = lazy(() => import("./EvidenceDashboard.jsx"));
+const SiteReportExport = lazy(() => import("./SiteReportExport.jsx"));
+const GeologicalProfile = lazy(() => import("./GeologicalProfile.jsx"));
+const VESProfile = lazy(() => import("./VESProfile.jsx"));
+const BoreholeSchematic = lazy(() => import("./BoreholeSchematic.jsx"));
+const SiteEngineeringCalculator = lazy(() => import("./SiteEngineeringCalculator.jsx"));
+const AdminPortal = lazy(() => import("./AdminPortal.jsx"));
+const GoogleMapView = lazy(() => import("./GoogleMapView.jsx"));
+const GeminiAssistantDrawer = lazy(() => import("./GeminiAssistantDrawer.jsx"));
+const AiDashboard = lazy(() => import("./AiDashboard.jsx"));
 import { AI_ROLES } from "./hydroAdvisorConfig.js";
+import { parseVesCsvText } from "./vesCsv.js";
 
 import { getAnalyzeApiUrl, getGeolocateIpUrl, getSpatialLayersUrl } from "./apiConfig.js";
 import {
@@ -134,30 +135,6 @@ function useIsMobile() {
     return () => window.removeEventListener("resize", onResize);
   }, []);
   return isMobile;
-}
-
-function parseVesCsvText(csvText) {
-  const lines = csvText
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean);
-  if (lines.length < 2) return [];
-
-  const headers = lines[0].split(",").map((h) => h.trim().toLowerCase());
-  const ab2Idx = headers.indexOf("ab2");
-  const rhoIdx = headers.findIndex((h) => h === "rho_a" || h === "rhoa");
-  if (ab2Idx === -1 || rhoIdx === -1) return [];
-
-  const parsed = [];
-  for (let i = 1; i < lines.length; i++) {
-    const cols = lines[i].split(",").map((c) => c.trim());
-    const ab2 = parseFloat(cols[ab2Idx]);
-    const rho = parseFloat(cols[rhoIdx]);
-    if (!Number.isNaN(ab2) && !Number.isNaN(rho) && ab2 > 0 && rho > 0) {
-      parsed.push({ ab2, rho_a: rho });
-    }
-  }
-  return parsed.sort((a, b) => a.ab2 - b.ab2);
 }
 
 function Rainfall14DayChart({ dailyRain }) {
@@ -880,24 +857,37 @@ export default function App() {
 
   const handleVesFileChange = async (e) => {
     const file = e.target.files[0] || null;
-    setVesFile(file);
     setError("");
     if (!file) {
+      setVesFile(null);
       setVesCurvePoints([]);
       return;
     }
-    const text = await file.text();
-    const pts = parseVesCsvText(text);
-    setVesCurvePoints(pts);
-    if (pts.length < 2) {
-      setError("VES CSV needs at least 2 valid 'ab2' and 'rho_a' rows to plot.");
+    if (file.size > 2 * 1024 * 1024) {
+      setVesFile(null);
+      setVesCurvePoints([]);
+      setError("VES CSV is larger than 2 MB. Export a smaller sounding file and try again.");
+      e.target.value = "";
+      return;
     }
+    if (!file.name.toLowerCase().endsWith(".csv")) {
+      setVesFile(null);
+      setVesCurvePoints([]);
+      setError("Choose a .csv file exported from your Terrameter or spreadsheet.");
+      e.target.value = "";
+      return;
+    }
+    const text = await file.text();
+    const result = parseVesCsvText(text);
+    setVesFile(file);
+    setVesCurvePoints(result.points);
+    setError(result.error);
   };
 
   const handleLoadSampleVes = () => {
     const sampleFile = new File([SAMPLE_VES_CSV], "sample_ves.csv", { type: "text/csv" });
     setVesFile(sampleFile);
-    setVesCurvePoints(parseVesCsvText(SAMPLE_VES_CSV));
+    setVesCurvePoints(parseVesCsvText(SAMPLE_VES_CSV).points);
     setError("");
   };
 
@@ -1138,6 +1128,7 @@ export default function App() {
     : 120;
 
   return (
+    <Suspense fallback={<div className="hydro-loading-state" role="status">Loading HydroAI workspace…</div>}>
     <div className={`hydro-app-shell ${activeView === "analysis" ? "is-analysis-view" : ""}`}>
       {/* 3-ZONE TOP APPLICATION HEADER */}
       <header className="hydro-topbar">
@@ -1481,6 +1472,10 @@ export default function App() {
                       hidden
                     />
                   </label>
+                  <p className="site-workspace__note">
+                    Use one header row with <code>ab2</code> (AB/2 spacing) and <code>rho_a</code> (apparent resistivity, Ω·m).
+                    Values must be positive numbers; at least two valid measurements are needed.
+                  </p>
 
                   <div className="site-ves-actions">
                     <button
@@ -1490,6 +1485,13 @@ export default function App() {
                     >
                       <FileSpreadsheet size={13} /> Load Sample VES Sounding
                     </button>
+                    <a
+                      className="site-secondary-action"
+                      href={`data:text/csv;charset=utf-8,${encodeURIComponent(SAMPLE_VES_CSV)}`}
+                      download="hydroai-ves-template.csv"
+                    >
+                      <FileText size={13} /> Download CSV Template
+                    </a>
                     {vesFile && (
                       <button
                         type="button"
@@ -1509,6 +1511,10 @@ export default function App() {
                       />
                     </div>
                   )}
+                  <p className="site-workspace__note">
+                    VES curves and derived layers are screening estimates, not proof of groundwater yield or water quality.
+                    Confirm targets with a qualified hydrogeologist and field testing.
+                  </p>
                 </div>
 
                 <button
@@ -2225,6 +2231,9 @@ export default function App() {
                     <p style={{ margin: "6px 0 0", fontSize: "11px", color: "#334155", lineHeight: 1.4 }}>
                       {report.meteorology_rainfall.meteorological_outlook}
                     </p>
+                    <p style={{ margin: "6px 0 0", fontSize: "10.5px", color: "#64748b", lineHeight: 1.4 }}>
+                      Source: {(report.meteorology_rainfall.sources || []).join(" · ") || "Not reported"}. Rainfall outlook is regional/modelled context, not a parcel measurement.
+                    </p>
                   </div>
                 )}
 
@@ -2279,6 +2288,11 @@ export default function App() {
                     {item}
                   </div>
                 ))}
+                {report.water_quality_alerts?.length > 0 && (
+                  <div style={{ ...styles.alertBox, color: "#713f12" }}>
+                    These are screening flags from available regional/reference data, not a test of this site’s water. Use an accredited laboratory for chemical and microbiological testing before drinking or irrigation.
+                  </div>
+                )}
 
                 {(reportTab === "subsurface" || reportTab === "all") && report.ves_layers?.length > 0 && (
                   <VESProfile
@@ -2951,6 +2965,7 @@ export default function App() {
       />
 
     </div>
+    </Suspense>
   );
 }
 

@@ -111,9 +111,9 @@ export default function AdminPortal({
   );
 
   useEffect(() => {
-    if (isAdmin) {
-      loadOverview();
-    }
+    if (!isAdmin) return undefined;
+    const timer = window.setTimeout(() => loadOverview(), 0);
+    return () => window.clearTimeout(timer);
   }, [isAdmin, loadOverview]);
 
   const handleSelectModel = (modelName) => {

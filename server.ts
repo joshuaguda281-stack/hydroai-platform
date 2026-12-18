@@ -10,6 +10,8 @@ import { GoogleGenAI } from "@google/genai";
 import { OAuth2Client } from "google-auth-library";
 import { createServer as createViteServer } from "vite";
 import { store, User } from "./server/store.js";
+import { FixedWindowLimiter, fingerprint } from "./server/security.js";
+import { validateSignupInput } from "./server/authValidation.js";
 import {
   detectWaterBody,
   invertVesSounding,
@@ -29,7 +31,7 @@ const SESSION_TTL_HOURS = 168;
 const DEFAULT_GOOGLE_CLIENT_ID =
   "295498713842-49uq6itcak4h76diksgr32ck0hgjq2qk.apps.googleusercontent.com";
 const BOOTSTRAP_ADMIN_EMAIL = (
-  process.env.HYDROAI_BOOTSTRAP_ADMIN_EMAIL || "joshuaguda281@gmail.com"
+  process.env.HYDROAI_BOOTSTRAP_ADMIN_EMAIL || ""
 ).toLowerCase();
 type GoogleIdentityPayload = {
   email?: string;
@@ -47,6 +49,24 @@ const allowedCorsOrigins = new Set(
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
 const app = express();
+const authLimits = new Map([
+  ["/auth/signup", new FixedWindowLimiter(8, 60 * 60 * 1000)],
+  ["/auth/signin", new FixedWindowLimiter(10, 15 * 60 * 1000)],
+  ["/auth/google", new FixedWindowLimiter(20, 15 * 60 * 1000)],
+]);
+
+app.use((req, res, next) => {
+  res.once("finish", () => store.schedulePersist());
+  const limiter = authLimits.get(req.path);
+  if (!limiter || req.method !== "POST") return next();
+  const source = req.ip || req.socket.remoteAddress || "unknown";
+  const result = limiter.consume(source);
+  if (result.allowed) return next();
+  const route = req.path;
+  console.warn(`[security] rate_limit route=${route} source=${fingerprint(source)} retry_after=${result.retryAfterSeconds}s`);
+  res.setHeader("Retry-After", String(result.retryAfterSeconds));
+  return res.status(429).json({ detail: "Too many attempts. Please wait before trying again." });
+});
 
 app.use(
   cors({
@@ -150,7 +170,7 @@ function userPayload(user: User) {
 app.get("/health", (_req, res) => {
   res.json({
     status: "ok",
-    storage_mode: "in_memory_node",
+    storage_mode: "atomic_json_file",
     database: "ok",
     google_signin_configured: true,
     scipy_inversion_enabled: true,
@@ -364,18 +384,8 @@ app.post("/auth/signup", (req, res) => {
   const cleanEmail = String(email || "").trim().toLowerCase();
   const pass = String(password || "");
 
-  if (!cleanName || cleanName.length > 100) {
-    return res.status(422).json({ detail: "Name cannot be blank." });
-  }
-  if (pass.length < 12 || pass.length > 128) {
-    return res.status(422).json({ detail: "Password must be at least 12 characters." });
-  }
-  if (role !== "customer" && role !== "provider") {
-    return res.status(422).json({ detail: "Role must be 'customer' or 'provider'." });
-  }
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(cleanEmail)) {
-    return res.status(422).json({ detail: "Enter a valid email address." });
-  }
+  const validationError = validateSignupInput({ name: cleanName, email: cleanEmail, password: pass, role });
+  if (validationError) return res.status(422).json({ detail: validationError });
   if (store.users.some((u) => u.email === cleanEmail)) {
     return res.status(409).json({ detail: "An account with this email already exists." });
   }
@@ -402,6 +412,8 @@ app.post("/auth/signin", (req, res) => {
 
   const user = store.users.find((u) => u.email === cleanEmail && u.is_active);
   if (!user || !user.password_hash || !bcrypt.compareSync(pass, user.password_hash)) {
+    const source = req.ip || req.socket.remoteAddress || "unknown";
+    console.warn(`[security] auth_failure route=/auth/signin source=${fingerprint(source)}`);
     return res.status(401).json({ detail: "Email or password is incorrect." });
   }
 
@@ -975,7 +987,7 @@ app.get("/admin-api/overview", (req, res) => {
 
   res.json({
     admin_user: { id: actor.id, name: actor.name, email: actor.email },
-    storage_mode: "in_memory_node",
+    storage_mode: "atomic_json_file",
     is_seeded: store.settings.has("seed_v1"),
     models,
     counts,
@@ -1060,10 +1072,16 @@ app.post("/admin-api/models/:model_name", (req, res) => {
 
   if (modelName === "users") {
     const email = String(data.email || "").trim().toLowerCase();
+    const pass = String(data.password || "");
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+      return res.status(422).json({ detail: "Enter a valid email address." });
+    }
+    if (pass.length < 12 || pass.length > 128) {
+      return res.status(422).json({ detail: "Set a unique password between 12 and 128 characters." });
+    }
     if (store.users.some((u) => u.email === email)) {
       return res.status(409).json({ detail: "An account with this email already exists." });
     }
-    const pass = String(data.password || "HydroTemp2026!");
     createdItem = {
       id: store.nextUserId(),
       name: String(data.name || "").trim(),
@@ -1595,4 +1613,13 @@ async function startServer() {
 startServer().catch((err) => {
   console.error("Failed to start server:", err);
   process.exit(1);
+});
+
+process.once("SIGTERM", () => {
+  try { store.flush(); } catch (error) { console.error("[HydroAI] Final persistence flush failed", error); }
+  process.exit(0);
+});
+process.once("SIGINT", () => {
+  try { store.flush(); } catch (error) { console.error("[HydroAI] Final persistence flush failed", error); }
+  process.exit(0);
 });

@@ -49,15 +49,18 @@ services:
         condition: service_healthy
     environment:
       PORT: "${PORT:-3000}"
+      HYDROAI_DATA_FILE: /app/persisted/platform-store.json
       HYDROAI_AUTH_COOKIE_SECURE: "${HYDROAI_AUTH_COOKIE_SECURE:-true}"
       HYDROAI_CORS_ORIGINS: "${HYDROAI_CORS_ORIGINS:-}"
       HYDROAI_SEARCH_RADIUS_M: "${HYDROAI_SEARCH_RADIUS_M:-10000}"
       HYDROAI_GOOGLE_CLIENT_ID: "${HYDROAI_GOOGLE_CLIENT_ID:-295498713842-49uq6itcak4h76diksgr32ck0hgjq2qk.apps.googleusercontent.com}"
-      HYDROAI_BOOTSTRAP_ADMIN_EMAIL: "${HYDROAI_BOOTSTRAP_ADMIN_EMAIL:-joshuaguda281@gmail.com}"
+      HYDROAI_BOOTSTRAP_ADMIN_EMAIL: "${HYDROAI_BOOTSTRAP_ADMIN_EMAIL:-}"
       HYDROAI_BOOTSTRAP_LOGIN_EMAIL: "${HYDROAI_BOOTSTRAP_LOGIN_EMAIL:-}"
       HYDROAI_BOOTSTRAP_LOGIN_PASSWORD: "${HYDROAI_BOOTSTRAP_LOGIN_PASSWORD:-}"
       GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
       VITE_GOOGLE_MAPS_API_KEY: "${VITE_GOOGLE_MAPS_API_KEY:-}"
+    volumes:
+      - hydroai_appdata:/app/persisted
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:' + process.env.PORT + '/health').then((r) => { if (!r.ok) process.exit(1); }).catch(() => process.exit(1))"]
       interval: 30s
@@ -68,3 +71,6 @@ services:
 volumes:
   hydroai_pgdata:
     driver: local
+  hydroai_appdata:
+    name: ${HYDROAI_APPDATA_VOLUME:-hydroai-platform_hydroai_appdata}
+    external: true

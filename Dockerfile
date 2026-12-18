@@ -24,7 +24,7 @@ COPY server/ ./server/
 COPY data/ ./data/
 COPY --from=builder /app/frontend/dist ./frontend/dist
 
-RUN chown -R node:node /app
+RUN mkdir -p /app/persisted && chown node:node /app/persisted
 USER node
 
 EXPOSE 3000

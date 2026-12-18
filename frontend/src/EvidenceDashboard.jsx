@@ -167,7 +167,8 @@ export default function EvidenceDashboard() {
   };
 
   useEffect(() => {
-    loadRegistry();
+    const timer = window.setTimeout(() => loadRegistry(), 0);
+    return () => window.clearTimeout(timer);
   }, [loadRegistry]);
 
   const filteredCatalog = useMemo(() => {

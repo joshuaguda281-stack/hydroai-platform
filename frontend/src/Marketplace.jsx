@@ -16,15 +16,13 @@ import {
   Wrench,
 } from "lucide-react";
 import "./marketplace.css";
+import { fetchQuoteRequests, submitQuoteRequestToApi, updateQuoteStatusOnApi } from "./marketplaceApi.js";
 import {
   createMyProviderProfile,
-  createQuoteRequestInFirestore,
   fetchMyProviderProfile,
-  fetchUserQuotesFromFirestore,
   signInWithEmailPassword,
   signInWithGoogleRole,
   signUpWithEmailAccount,
-  updateQuoteStatusInFirestore,
 } from "./platformData.js";
 
 const demoProviders = [
@@ -114,48 +112,6 @@ const defaultPermitChecklist = [
 
 function priceLabel(amount) {
   return `KSh ${Number(amount || 0).toLocaleString("en-KE")} / m`;
-}
-
-function normalizeQuoteRecord(item) {
-  return {
-    id: item.id,
-    area: item.area_label || item.area || "Selected site",
-    status: item.status || "New",
-    createdAt: item.created_at || null,
-    provider: {
-      id: item.provider_id,
-      name: item.provider_name,
-      price: item.rate_per_m_kes,
-      requestDetails: {
-        targetDepthM: item.target_depth_m,
-        waterUse: item.water_use,
-        includePermits: item.include_permits,
-        estimatedDrillingKes: item.estimated_drilling_kes,
-        quotedTotalKes: item.quoted_total_kes,
-        notes: item.site_notes || "",
-        drillerNotes: item.driller_notes || "",
-        latitude: item.latitude,
-        longitude: item.longitude,
-        parcelId: item.parcel_id || null,
-      },
-    },
-  };
-}
-
-export async function fetchQuoteRequests(user) {
-  if (!user?.uid) return [];
-  const data = await fetchUserQuotesFromFirestore(user);
-  return Array.isArray(data) ? data.map(normalizeQuoteRecord) : [];
-}
-
-export async function submitQuoteRequestToApi(payload, user) {
-  const created = await createQuoteRequestInFirestore(user, payload);
-  return normalizeQuoteRecord(created);
-}
-
-export async function updateQuoteStatusOnApi(quoteId, statusValue, extra = {}) {
-  const updated = await updateQuoteStatusInFirestore(quoteId, statusValue, extra);
-  return normalizeQuoteRecord(updated);
 }
 
 export function ProviderDirectory({
@@ -601,7 +557,8 @@ export function MarketplaceWorkspace({
   }, [onApplicationsLoaded, user]);
 
   useEffect(() => {
-    loadQuotes();
+    const timer = window.setTimeout(() => loadQuotes(), 0);
+    return () => window.clearTimeout(timer);
   }, [loadQuotes, view]);
 
   const handleStatusUpdate = async (applicationId, nextStatus) => {

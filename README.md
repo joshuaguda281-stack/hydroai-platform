@@ -42,6 +42,7 @@ regulatory approval.
 ## Quick start (Docker)
 
 ```bash
+docker volume create hydroai-platform_hydroai_appdata
 docker compose up --build
 ```
 
@@ -51,8 +52,7 @@ Open <http://localhost:8082>. The stack starts:
 - `db` — `postgres:16-alpine` with a named volume (`hydroai_pgdata`), retained
   for compatibility with existing deployments.
 
-The current Node app uses an in-memory store; its app data and sessions do not
-persist across app restarts, and it does not use the PostgreSQL service.
+The Node app persists its app records and session hashes to an atomic JSON snapshot at `HYDROAI_DATA_FILE` (default `persisted/platform-store.json`). Docker mounts this directory on the external named `hydroai_appdata` volume; create it before first startup, and don’t remove it during app rebuilds. The PostgreSQL service is not used by this Node app. Back up that volume and restrict host access: snapshots contain user/profile data and password hashes. The file is written with owner-only permissions when supported.
 `APP_PORT` can override the default host port. Production session cookies
 require HTTPS; use a TLS-terminating reverse proxy for remote access.
 
@@ -81,8 +81,8 @@ app at `http://localhost:5173` and proxies API requests to Django at
 
 ## Accounts and Google sign-in
 
-Accounts and sessions currently live in the in-memory store. Session cookies
-are `HttpOnly`; production cookies are `Secure`. The account dialogs collect
+Accounts and session hashes are persisted in the atomic snapshot described above. Session cookies
+are `HttpOnly`; production cookies are `Secure`. Sign-up, password sign-in, and Google sign-in have per-IP attempt limits; rejected bursts are logged with a one-way source fingerprint. The account dialogs collect
 the user's own details (name, email, password of 12+ characters, account type)
 as the primary sign-up/sign-in path, with Google as a second method:
 
@@ -97,9 +97,7 @@ as each serving origin (for example `http://localhost:8090` and your
 production origin) is listed under that client's *Authorized JavaScript
 origins* in Google Cloud Console → APIs & Services → Credentials.
 
-`HYDROAI_BOOTSTRAP_ADMIN_EMAIL` (default `joshuaguda281@gmail.com`) is
-auto-promoted to the administrator role on its first Google sign-in; the Admin
-portal requires that role.
+`HYDROAI_BOOTSTRAP_ADMIN_EMAIL` is optional and has no default. Set it explicitly to the verified Google account that should receive administrator privileges on first sign-in; otherwise Google sign-ins do not auto-promote an account. Keep bootstrap credentials and the app-data volume private.
 
 Development-only demo accounts are seeded when `NODE_ENV` is not `production`:
 admin `admin@hydroai.local`, customer `customer@hydroai.local`, and provider
@@ -110,9 +108,7 @@ sign-in.
 For a local Docker deployment that needs email/password admin sign-in, set
 `HYDROAI_BOOTSTRAP_LOGIN_EMAIL` and `HYDROAI_BOOTSTRAP_LOGIN_PASSWORD` in the
 untracked root `.env` file. Both values are required together; the password is
-hashed before storage. Do not commit credentials or enable this bootstrap
-account for a publicly accessible deployment. The Docker app uses in-memory
-storage, so recreating its container resets application data.
+hashed before storage. Do not commit credentials or expose a bootstrap account publicly without a secure deployment plan. App data persists on `hydroai_appdata`; back it up before destructive volume operations.
 For local HTTP testing, set `HYDROAI_AUTH_COOKIE_SECURE=false`; HTTPS requests
 still receive Secure cookies.
 
@@ -141,7 +137,7 @@ request carries it in the `X-Evidence-API-Key` header.
 | Variable | Purpose | Default |
 | --- | --- | --- |
 | `HYDROAI_GOOGLE_CLIENT_ID` | Google OAuth 2.0 Web client ID | built-in client ID |
-| `HYDROAI_BOOTSTRAP_ADMIN_EMAIL` | Google account promoted to admin | `joshuaguda281@gmail.com` |
+| `HYDROAI_BOOTSTRAP_ADMIN_EMAIL` | Optional verified Google account promoted to admin | unset |
 | `HYDROAI_BOOTSTRAP_LOGIN_EMAIL` / `HYDROAI_BOOTSTRAP_LOGIN_PASSWORD` | Optional email/password bootstrap admin pair | unset in production |
 | `HYDROAI_SEARCH_RADIUS_M` | Nearby borehole search radius | `10000` |
 | `HYDROAI_AUTH_COOKIE_SECURE` | Require HTTPS for the session cookie | `true` in production |

@@ -124,7 +124,7 @@ export interface AuthSession {
   expires_at: string;
 }
 
-class InMemoryStore {
+export class InMemoryStore {
   users: User[] = [];
   boreholes: Borehole[] = [];
   faultLines: FaultLine[] = [];
@@ -140,9 +140,63 @@ class InMemoryStore {
   private faultLineSeq = 1;
   private evidenceSeq = 1;
   private auditLogSeq = 1;
+  private persistTimer: NodeJS.Timeout | null = null;
+  private readonly persistencePath: string;
 
   constructor() {
     this.seed();
+    this.persistencePath = process.env.HYDROAI_DATA_FILE || path.resolve(process.cwd(), "persisted/platform-store.json");
+    this.restore();
+  }
+
+  private restore() {
+    if (!fs.existsSync(this.persistencePath)) return;
+    let snapshot: any;
+    try {
+      snapshot = JSON.parse(fs.readFileSync(this.persistencePath, "utf8"));
+    } catch (error) {
+      throw new Error(`Persistent store at ${this.persistencePath} is unreadable; refusing to start without its data. ${String(error)}`);
+    }
+    if (snapshot?.version !== 1 || !snapshot.data || !Array.isArray(snapshot.data.users)) {
+      throw new Error(`Persistent store at ${this.persistencePath} has an unsupported or invalid format.`);
+    }
+    for (const key of ["users", "boreholes", "faultLines", "providers", "quotes", "evidence", "auditLogs"] as const) {
+      if (Array.isArray(snapshot.data[key])) (this as any)[key] = snapshot.data[key];
+    }
+    this.settings = new Map(Array.isArray(snapshot.data.settings) ? snapshot.data.settings : []);
+    this.sessions = new Map(Array.isArray(snapshot.data.sessions) ? snapshot.data.sessions : []);
+    this.userSeq = Math.max(1, Number(snapshot.sequences?.user) || 1, ...this.users.map((x) => x.id + 1));
+    this.boreholeSeq = Math.max(1, Number(snapshot.sequences?.borehole) || 1, ...this.boreholes.map((x) => x.id + 1));
+    this.faultLineSeq = Math.max(1, Number(snapshot.sequences?.faultLine) || 1, ...this.faultLines.map((x) => x.id + 1));
+    this.evidenceSeq = Math.max(1, Number(snapshot.sequences?.evidence) || 1, ...this.evidence.map((x) => x.id + 1));
+    this.auditLogSeq = Math.max(1, Number(snapshot.sequences?.auditLog) || 1, ...this.auditLogs.map((x) => x.id + 1));
+  }
+
+  schedulePersist() {
+    if (this.persistTimer) return;
+    this.persistTimer = setTimeout(() => {
+      this.persistTimer = null;
+      try { this.flush(); } catch (error) { console.error("[HydroAI] Persistent store write failed", error); }
+    }, 150);
+    this.persistTimer.unref();
+  }
+
+  flush() {
+    if (this.persistTimer) clearTimeout(this.persistTimer);
+    this.persistTimer = null;
+    const data = {
+      users: this.users, boreholes: this.boreholes, faultLines: this.faultLines, providers: this.providers,
+      quotes: this.quotes, evidence: this.evidence, settings: Array.from(this.settings.entries()),
+      auditLogs: this.auditLogs, sessions: Array.from(this.sessions.entries()),
+    };
+    const snapshot = { version: 1, savedAt: new Date().toISOString(), data, sequences: {
+      user: this.userSeq, borehole: this.boreholeSeq, faultLine: this.faultLineSeq, evidence: this.evidenceSeq, auditLog: this.auditLogSeq,
+    } };
+    fs.mkdirSync(path.dirname(this.persistencePath), { recursive: true, mode: 0o700 });
+    const tempPath = `${this.persistencePath}.${process.pid}.tmp`;
+    fs.writeFileSync(tempPath, JSON.stringify(snapshot), { mode: 0o600 });
+    fs.renameSync(tempPath, this.persistencePath);
+    try { fs.chmodSync(this.persistencePath, 0o600); } catch { /* best effort on non-POSIX filesystems */ }
   }
 
   hashToken(token: string): string {

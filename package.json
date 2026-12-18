@@ -10,6 +10,7 @@
     "build:frontend": "npm run build --workspace=frontend",
     "build": "npm run build:frontend",
     "lint": "npm run lint --workspace=frontend",
+    "test": "node --import tsx --test server/*.test.ts frontend/src/*.test.js",
     "dev": "tsx server.ts",
     "start": "tsx server.ts"
   },
