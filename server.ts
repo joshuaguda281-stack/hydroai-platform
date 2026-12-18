@@ -601,6 +601,76 @@ app.post("/providers/profile", (req, res) => {
   });
 });
 
+// ── Household water monitoring and device telemetry ────────────────────────
+app.get("/api/water/monitor", async (req, res) => {
+  const user = await getCurrentUser(req);
+  let meters: any[] = [];
+  if (user) {
+    meters = store.waterMeters.filter((meter) => meter.owner_user_id === user.id);
+  }
+  const summaries = meters.map((meter) => {
+    const readings = store.waterReadings.filter((reading) => reading.meter_id === meter.id).slice(-1200);
+    return { ...summarizeWaterMeter(meter, readings), readings: readings.slice(-100).reverse() };
+  });
+  res.setHeader("Cache-Control", "no-store");
+  res.json({ meters: summaries, polling_interval_seconds: 10, server_time: new Date().toISOString() });
+});
+
+app.post("/api/water/meters", async (req, res) => {
+  const user = await authRequired(req, res);
+  if (!user) return;
+  const body = req.body || {};
+  const name = String(body.name || "").trim().slice(0, 80);
+  const location = String(body.location || "").trim().slice(0, 120);
+  const dailyLimit = Number(body.daily_limit_liters ?? 1000);
+  const tdsThreshold = body.tds_warning_threshold_mg_l === "" || body.tds_warning_threshold_mg_l == null ? null : Number(body.tds_warning_threshold_mg_l);
+  const ecThreshold = body.ec_warning_threshold_us_cm === "" || body.ec_warning_threshold_us_cm == null ? null : Number(body.ec_warning_threshold_us_cm);
+  if (name.length < 2 || !Number.isFinite(dailyLimit) || dailyLimit < 1 || dailyLimit > 10000000 || [tdsThreshold, ecThreshold].some((v) => v !== null && (!Number.isFinite(v) || v <= 0 || v > 1000000))) {
+    return res.status(422).json({ detail: "Enter a meter name and valid positive household/quality alert thresholds." });
+  }
+  const deviceToken = crypto.randomBytes(32).toString("base64url");
+  const meter = {
+    id: crypto.randomUUID(), owner_user_id: user.id, name, location,
+    daily_limit_liters: Math.round(dailyLimit),
+    tds_warning_threshold_mg_l: tdsThreshold, ec_warning_threshold_us_cm: ecThreshold,
+    device_key_hash: crypto.createHash("sha256").update(deviceToken).digest("hex"),
+    created_at: new Date().toISOString(), last_seen_at: null,
+  };
+  store.waterMeters.push(meter);
+  const { device_key_hash: _secretHash, ...publicMeter } = meter;
+  res.status(201).json({ meter: publicMeter, device_token: deviceToken, ingest_path: "/api/iot/water-readings", token_notice: "Copy this token now. It is shown once; store it in your meter gateway as the X-Meter-Key header. Use HTTPS when sending over a network." });
+});
+
+app.post("/api/water/readings", async (req, res) => {
+  const user = await authRequired(req, res);
+  if (!user) return;
+  const meter = store.waterMeters.find((item) => item.id === String(req.body?.meter_id || "") && item.owner_user_id === user.id);
+  if (!meter) return res.status(404).json({ detail: "Meter not found for this account." });
+  const parsed = parseWaterReading(req.body);
+  if (!parsed.value) return res.status(422).json({ detail: parsed.error });
+  const previous = store.waterReadings.filter((item) => item.meter_id === meter.id).at(-1);
+  if (previous && parsed.value.total_liters < previous.total_liters) return res.status(409).json({ detail: "Cumulative meter total decreased. Check for a meter reset or rollover before recording." });
+  const reading = { id: crypto.randomUUID(), meter_id: meter.id, owner_user_id: user.id, ...parsed.value, recorded_at: new Date().toISOString(), source: "manual" as const };
+  store.waterReadings.push(reading); meter.last_seen_at = reading.recorded_at;
+  res.status(201).json({ reading, alerts: summarizeWaterMeter(meter, store.waterReadings.filter((item) => item.meter_id === meter.id)).alerts });
+});
+
+app.post("/api/iot/water-readings", async (req, res) => {
+  const token = String(req.get("x-meter-key") || "");
+  if (token.length < 32 || token.length > 128) return res.status(401).json({ detail: "Valid X-Meter-Key header required." });
+  const digest = crypto.createHash("sha256").update(token).digest("hex");
+  const meter = store.waterMeters.find((item) => item.id === String(req.body?.meter_id || "") && crypto.timingSafeEqual(Buffer.from(item.device_key_hash, "hex"), Buffer.from(digest, "hex")));
+  if (!meter) return res.status(401).json({ detail: "Meter credential or meter ID is invalid." });
+  const parsed = parseWaterReading(req.body);
+  if (!parsed.value) return res.status(422).json({ detail: parsed.error });
+  const previous = store.waterReadings.filter((item) => item.meter_id === meter.id).at(-1);
+  if (previous && parsed.value.total_liters < previous.total_liters) return res.status(409).json({ detail: "Cumulative meter total decreased. Check for a reset or rollover." });
+  const recordedAt = new Date().toISOString();
+  const reading = { id: crypto.randomUUID(), meter_id: meter.id, owner_user_id: meter.owner_user_id, ...parsed.value, recorded_at: recordedAt, source: "device" as const };
+  store.waterReadings.push(reading); meter.last_seen_at = recordedAt;
+  res.status(201).json({ accepted: true, recorded_at: recordedAt, alerts: summarizeWaterMeter(meter, store.waterReadings.filter((item) => item.meter_id === meter.id)).alerts });
+});
+
 // ── Quotes ──────────────────────────────────────────────────────────────────
 const ALLOWED_STATUS_TRANSITIONS: Record<string, string[]> = {
   New: ["Contacted", "Site Visited", "Quoted", "Declined"],
