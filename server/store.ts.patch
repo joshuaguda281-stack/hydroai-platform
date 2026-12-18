@@ -1,0 +1,69 @@
+*** Begin Patch
+*** Update File: /home/icy/hydroai-platform/server/store.ts
+@@
+ export interface AdminAuditLog {
+   id: number;
+   actor_user_id: string;
+   actor_email: string;
+   action: string;
+   entity_type: string;
+   entity_id?: string | null;
+   before_data?: string | null;
+   after_data?: string | null;
+   summary?: string | null;
+   created_at: string;
+ }
++
++export interface ProviderAvailability {
++  id: string;
++  provider_id: string;
++  date: string;
++  status: "Available" | "Booked" | "Maintenance" | "Unavailable";
++  notes?: string | null;
++  created_at: string;
++}
++
++export interface PermitTemplate {
++  id: string;
++  county: string;
++  permit_type: string;
++  name: string;
++  description: string;
++  required_documents: string[];
++  estimated_days: number;
++  fee_kes?: number | null;
++  authority: string;
++  created_at: string;
++  updated_at: string;
++}
++
++export interface EmailSchedule {
++  id: string;
++  user_id: number;
++  type: "daily_summary" | "weekly_summary" | "alert" | "report";
++  enabled: boolean;
++  schedule_cron: string;
++  last_sent_at: string | null;
++  created_at: string;
++}
+
+export interface AuthSession {
+@@
+   waterReadings: WaterMeterReading[] = [];
++  providerAvailability: ProviderAvailability[] = [];
++  permitTemplates: PermitTemplate[] = [];
++  emailSchedules: EmailSchedule[] = [];
+
+   private userSeq = 1;
+@@
+       auditLogs: this.auditLogs, sessions: Array.from(this.sessions.entries()),
+       waterMeters: this.waterMeters, waterReadings: this.waterReadings,
++      providerAvailability: this.providerAvailability,
++      permitTemplates: this.permitTemplates,
++      emailSchedules: this.emailSchedules,
+@@
+     for (const key of ["users", "boreholes", "faultLines", "providers", "quotes", "evidence", "auditLogs", "waterMeters", "waterReadings"] as const) {
++    for (const key of ["providerAvailability", "permitTemplates", "emailSchedules"] as const) {
+       if (Array.isArray(snapshot.data[key])) (this as any)[key] = snapshot.data[key];
+     }
+*** End Patch

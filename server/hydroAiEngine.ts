@@ -175,6 +175,7 @@ export async function computeAiBriefing(
 
   // Top 5 nearby boreholes
   const nearbyBoreholes = store.boreholes
+    .filter((b) => b.provenance_status === "independently_verified")
     .map((b) => ({
       id: b.id,
       site_code: b.site_code,
@@ -257,13 +258,13 @@ export async function computeAiBriefing(
   } else if (hitPct >= 68 && spatial.high_fluoride_neighbor_pct < 50) {
     goNoGoVerdict = {
       status: "GO",
-      headline: `Strong drilling feasibility (${hitPct}% hit probability)`,
+      headline: `Strong relative screening score (${hitPct}/100; uncalibrated)`,
       rationale: `Favorable proximity to productive reference logs and ${formation.aquiferType.toLowerCase()} targets. Proceed to 1D VES stakeout and WRA authorization.`,
     };
   } else {
     goNoGoVerdict = {
       status: "CONDITIONAL GO",
-      headline: `Moderate / variable feasibility (${hitPct}% hit probability)`,
+      headline: `Moderate relative screening score (${hitPct}/100; uncalibrated)`,
       rationale: `Proceed only after running at least two orthogonal 1D VES soundings (AB/2 up to ${Math.max(
         200,
         Math.round(depthMid * 1.4)
@@ -385,7 +386,7 @@ export async function generateHydroAiChatReply(params: {
 
   if (briefing.isOpenWater) {
     reply = `### Open Water Alert — ${area} (${params.lat.toFixed(4)}, ${params.lng.toFixed(4)})\n\n${briefing.waterBodySummary}\n\n- **Engineering Decision**: **${briefing.goNoGoVerdict.status}** — standard terrestrial borehole drilling cannot be conducted at these coordinates.\n- **Recommended Action**: Reposition the site pin onto stable land at least 100–250 m inland from the shoreline and re-run the siting scan.`;
-    return { reply, places, modelUsed: "hydro-core-v2.5", briefing };
+    return { reply, places, modelUsed: "HydroAI rule-based screening (uncalibrated)", briefing };
   }
 
   // Intent classification
@@ -394,9 +395,17 @@ export async function generateHydroAiChatReply(params: {
   const asksVes = /ves|resistivity|schlumberger|ab\/2|ab2|curve|rms|geophys|ohm|fracture/.test(q);
   const asksCost = /cost|price|budget|kes|quote|contractor|driller|company|companies|permit|wra|nema/.test(q);
   const asksFault = /fault|lineament|yield|aquifer|potential|depth|swl|water level|summary|assess|go|feasib/.test(q);
+  const asksWaterQuality = /ec|tds|conductivity|salinity|treatment|purif|ro|reverse osmosis|brine|concentrate|disposal|lab|test|ion|sodium|chloride|sulfate|fluoride/.test(q);
+  const asksEquipment = /meter|sensor|pulse|totalizer|tank|storage|booster|pump|leak|flow|pressure|pressure tank|household|system|size|spec/.test(q);
 
-  if (role === "rapid") {
-    reply = `### Rapid Field Synopsis — ${area}\n\n- **Verdict (${briefing.goNoGoVerdict.status})**: **${m.hitProbabilityPct}%** hit probability in *${briefing.formation.name}*. Target depth **${m.depthRangeM[0]}–${m.depthRangeM[1]} m** (SWL ~**${m.staticWaterLevelM} m bgl**, expected yield **${m.yieldRangeM3Hr[0]}–${m.yieldRangeM3Hr[1]} m³/hr**).\n- **Field Action Today**: ${
+  if (role === "water_quality" || asksWaterQuality) {
+    const latestTds = briefing.metrics.highFluorideRiskPct > 0 ? "(regional proxy: elevated TDS risk flagged)" : "";
+    reply = `### Water Quality & Treatment Advisory — Dr. Ochieng (${area})\n\n- **EC/TDS Screening Context**: On-site EC/TDS probes show *trends*, not individual ions. A rising EC/TDS signal warrants an **accredited laboratory panel**: Na⁺, Cl⁻, SO₄²⁻, F⁻, NO₃⁻, Fe, Mn, pH, EC, TDS, E. coli.\n- **Treatment Selection by Confirmed Contaminant**:\n  - Sediment/colour/odour → cartridge sediment + activated carbon + UV/chlorination\n  - Confirmed high Na⁺/Cl⁻ (brackish) → **brackish-water RO** with antiscalant dosing, pressure vessel staging, and product-water conductivity monitoring\n  - Fluoride > 1.5 mg/L → bone-char, activated-alumina, or RO with post-fluoride assay\n  - Nitrate > 50 mg/L → anion-exchange or RO\n- **Brine/Concentrate Disposal**: RO reject water **must not** be reused as table salt, livestock salt, or garden fertilizer without full ion characterization and NEMA/county environmental approval. Preferred routes: lined evaporation ponds (permitted), deep-well injection (permitted), or municipal sewer (authorized).\n- **Next Step**: Submit a water sample to a KENAS-accredited lab. Choose treatment *only* from the reported ions, not from EC/TDS or taste alone. ${latestTds}`;
+  } else if (role === "equipment" || asksEquipment) {
+    const dailyUse = Math.round(briefing.metrics.hitProbabilityPct * 1.2); // proxy placeholder
+    reply = `### Household Water Systems Engineering — Eng. Wambui (${area})\n\n- **Metering & Telemetry**: Install a **pulse-output totalizer** (e.g., Sensus iPERL, Kamstrup flowIQ, or generic reed-switch meter) on the main inlet. Pair with a gateway (ESP32/LoRa/Raspberry Pi) to POST cumulative litres, flow L/min, EC, TDS, and temperature to \`/api/iot/water-readings\` every 10–60 s.\n- **EC/TDS Sensor**: Use a **temperature-compensated, 4-electrode conductivity probe** (e.g., Atlas Scientific EZO-EC, or industrial 4-wire cell) for trend monitoring. Calibrate monthly with 84 µS/cm and 1413 µS/cm standards.\n- **Raw-Water Storage**: Size for **2–3× peak daily demand** (typical 500–2000 L for a Kenyan household). Use food-grade polyethylene or stainless steel; include inlet calming baffle, overflow, and level sensor.\n- **Treatment Train**: Match to lab results (see Dr. Ochieng). Typical sequence: sediment (5–20 µm) → carbon (5 µm) → optional RO → UV/ozone → point-of-use.\n- **Booster Pump**: For a 3-storey house targeting 2.5 bar at top floor, select a **multistage stainless centrifugal** (e.g., Grundfos CM/SCALA2, DAB Esybox) sized at **2–4 m³/h @ 30–35 m head**. Include dry-run protection, pressure tank (20–50 L), and variable-speed drive for constant pressure.\n- **Leak Detection**: The Water Monitor dashboard flags **continuous flow > 0.5 L/min for 6+ consecutive intervals** with no use event. Configure alerts via browser notification or integrate with your gateway for SMS/email.\n- **Budget Guideline (KES, indicative)**: Pulse meter 35k–80k, EC probe 45k–120k, 1000 L tank 25k–60k, treatment train 80k–400k, booster pump 60k–180k, gateway/integration 15k–50k.`;
+  } else if (role === "rapid") {
+    reply = `### Rapid Field Synopsis — ${area}\n\n- **Verdict (${briefing.goNoGoVerdict.status})**: **${m.hitProbabilityPct}/100** heuristic screening score for *${briefing.formation.name}* (not a calibrated probability). Target depth **${m.depthRangeM[0]}–${m.depthRangeM[1]} m** (SWL ~**${m.staticWaterLevelM} m bgl**, expected yield **${m.yieldRangeM3Hr[0]}–${m.yieldRangeM3Hr[1]} m³/hr**).\n- **Field Action Today**: ${
       m.highFluorideRiskPct >= 30
         ? `High regional fluoride flag (**${m.highFluorideRiskPct}%**) — budget for lab F⁻ assay. `
         : ""
@@ -418,7 +427,7 @@ export async function generateHydroAiChatReply(params: {
     reply = `### Hydrochemistry & Fluoride Risk Assessment — Dr. Kiprono (${area})\n\n- **Regional Fluoride Indicator**: Weighted borehole logs within range show a **${m.highFluorideRiskPct}%** elevated fluoride frequency. Volcanic tuffs and Rift-margin phonolites commonly leach fluoride above the **1.5 mg/L WHO guideline**.\n- **Sanitary Sealing Strategy**: Set plain casing with a **5–10 m cement/bentonite sanitary grout seal** through upper weathered/perched horizons (0–${Math.max(24, Math.round(m.staticWaterLevelM * 0.6))} m) to block agricultural nitrate or surface coliform ingress.\n- **Pre-Commissioning Assay**: Conduct full WRA-accredited chemical + bacteriological analysis (F⁻, EC, TDS, Fe, Mn, pH, E. coli) immediately after the 24-hour constant-rate pumping test. If F⁻ exceeds 1.5 mg/L, integrate point-of-use bone-char / activated-alumina or RO defluoridation.`;
   } else {
     // Default comprehensive hydrogeologist synthesis (asksFault or general)
-    reply = `### Hydrogeological Siting Assessment — Dr. Kiprono (${area})\n\n- **Geological Setting**: Site (${params.lat.toFixed(4)}, ${params.lng.toFixed(4)}) sits within **${briefing.formation.name}**. *Primary target*: ${briefing.formation.primaryTarget}\n- **Aquifer & Depth Forecast**: Model predicts **${m.hitProbabilityPct}%** drilling success probability, total target depth **${m.depthRangeM[0]}–${m.depthRangeM[1]} m**, static water level at **~${m.staticWaterLevelM} m bgl**, and sustainable yield of **${m.yieldRangeM3Hr[0]}–${m.yieldRangeM3Hr[1]} m³/hr**.\n- **Structural & Recharge Context**: ${
+    reply = `### Hydrogeological Siting Assessment — Dr. Kiprono (${area})\n\n- **Geological Setting**: Site (${params.lat.toFixed(4)}, ${params.lng.toFixed(4)}) sits within **${briefing.formation.name}**. *Primary target*: ${briefing.formation.primaryTarget}\n- **Aquifer & Depth Forecast**: The rule-based score is **${m.hitProbabilityPct}/100** (not a calibrated drilling-success probability); target depth **${m.depthRangeM[0]}–${m.depthRangeM[1]} m**, static water level at **~${m.staticWaterLevelM} m bgl**, and sustainable yield of **${m.yieldRangeM3Hr[0]}–${m.yieldRangeM3Hr[1]} m³/hr**.\n- **Structural & Recharge Context**: ${
       m.nearestFaultM !== null
         ? `Nearest mapped fracture zone is **${briefing.metrics.nearestFaultName}** at **${Math.round(m.nearestFaultM)} m**`
         : "No nearby mapped fault within local corridor"
@@ -432,7 +441,7 @@ export async function generateHydroAiChatReply(params: {
   return {
     reply,
     places,
-    modelUsed: "hydro-core-v2.5",
+    modelUsed: "HydroAI rule-based screening (uncalibrated)",
     briefing,
   };
 }

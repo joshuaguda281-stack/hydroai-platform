@@ -1,0 +1,71 @@
+# Render Blueprint for HydroAI
+# Deploys: PostgreSQL database + Node.js web service (serves API + frontend)
+
+services:
+  # PostgreSQL Database
+  - type: pserv
+    name: hydroai-db
+    plan: starter
+    region: oregon
+    postgresMajorVersion: 16
+    databaseName: hydroai
+    user: hydroai
+    # password will be auto-generated
+
+  # Backend Web Service (serves API + built frontend)
+  - type: web
+    name: hydroai-backend
+    plan: starter
+    region: oregon
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "3000"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: hydroai-db
+          property: connectionString
+      - key: HYDROAI_DATA_FILE
+        value: /app/persisted/platform-store.json
+      - key: HYDROAI_AUTH_COOKIE_SECURE
+        value: "true"
+      - key: HYDROAI_CORS_ORIGINS
+        value: "https://hydroai-frontend.onrender.com"
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: HYDROAI_BOOTSTRAP_ADMIN_EMAIL
+        sync: false
+    # Disk for persistent file storage (requires paid plan)
+    # disk:
+    #   name: hydroai-data
+    #   mountPath: /app/persisted
+    #   sizeGB: 1
+
+  # Frontend Static Site (optional - can also be served by backend)
+  # Uncomment if you want separate frontend hosting
+  # - type: web
+  #   name: hydroai-frontend
+  #   plan: free
+  #   region: oregon
+  #   runtime: static
+  #   buildCommand: cd frontend && npm ci && npm run build
+  #   staticPublishPath: ./frontend/dist
+  #   envVars:
+  #     - key: VITE_API_URL
+  #       value: https://hydroai-backend.onrender.com
+  #   headers:
+  #     - path: /*
+  #       name: X-Frame-Options
+  #       value: DENY
+
+databases:
+  - name: hydroai-db
+    databaseName: hydroai
+    user: hydroai
+    plan: starter

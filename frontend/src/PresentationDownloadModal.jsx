@@ -18,7 +18,7 @@ export default function PresentationDownloadModal({ isOpen, onClose }) {
 - **Act 1 (00:00 – 00:35):** Platform Launch & Exploration Basin Selection (Nairobi Upper Hill, Karen, Kitengela, Machakos, Kisumu).
 - **Act 2 (00:35 – 01:15):** Satellite Siting Map, GPS Pinning & 500m Hydrological Influence Buffer.
 - **Act 3 (01:15 – 01:55):** 1D VES Geophysical Survey Inversion (Schlumberger AB/2 resistivity sounding, 4 layers).
-- **Act 4 (01:55 – 02:40):** AI Aquifer Feasibility Assessment (82% Hit Potential, Depth 95-140m, Static Water Level 42m, CAD Well Schematic).
+- **Act 4 (01:55 – 02:40):** AI Aquifer Feasibility Assessment (uncalibrated rule-based screening score and site-specific indicative outputs).
 - **Act 5 (02:40 – 03:20):** Solar Pump Engineering & Turnkey Budget (TDH 105m, 3.0 kW Motor, 4.5 kWp Solar Array, KSh 1.4M Turnkey CAPEX).
 - **Act 6 (03:20 – 04:00):** WRA Permitting & Licensed Contractor Marketplace (WRA & NCA drilling companies, RFQ bids, PDF dossier export).
 
@@ -26,9 +26,9 @@ export default function PresentationDownloadModal({ isOpen, onClose }) {
 1. Executive Overview & Mission (Dry-hole risk elimination in East Africa)
 2. Platform Home & Basin Launcher (5 Calibrated Kenyan Geological Basins)
 3. Satellite Siting Console (10m DEM & 500m Influence Buffer)
-4. Empirical Ground Truth (42+ Reference Wells & Fluoride Hazards)
+4. Prototype Reference Data (unverified sample records; not training ground truth)
 5. Field Geophysics & 1D VES Inversion (Schlumberger Sounding Curves)
-6. Aquifer Feasibility Dossier (82% Hit Probability KPI Dashboard)
+6. Aquifer Feasibility Dossier (Uncalibrated Screening Score KPI Dashboard)
 7. Subsurface Lithology & Well Design (CAD Schematic, Sanitary Seal & Screens)
 8. Meteorology & Rainfall Recharge (14-Day Open-Meteo & Water Balance)
 9. Solar Pumping Sizing & Turnkey CAPEX (TDH & Itemized KES Budget)
@@ -73,8 +73,8 @@ export default function PresentationDownloadModal({ isOpen, onClose }) {
       <h2>HydroAI: Precision Groundwater Exploration & Borehole Siting</h2>
       <p>Eliminating dry borehole drilling risk across Kenya and East Africa through empirical satellite modeling, geophysics, and turnkey solar engineering.</p>
       <ul>
-        <li>Reduces regional dry-hole failure rate from ~30% to under 8%.</li>
-        <li>100% compliant with Kenya Water Act 2016 and WRA guidelines.</li>
+        <li>Provides preliminary siting and engineering screening; field verification is required.</li>
+        <li>Helps organize permitting steps; it does not certify regulatory compliance.</li>
       </ul>
       <div class="notes"><strong>Presenter Script:</strong> "Good morning stakeholders. Today we present HydroAI—East Africa's leading AI-assisted groundwater exploration platform..."</div>
     </div>
@@ -84,7 +84,7 @@ export default function PresentationDownloadModal({ isOpen, onClose }) {
       <h2>Platform Home & Regional Exploration Basin Launcher</h2>
       <p>Instant 1-click siting across 5 calibrated Kenyan groundwater provinces.</p>
       <ul>
-        <li>Calibrated against 42+ verified field boreholes & 12 structural faults.</li>
+        <li>Prototype well records have not been independently source-verified and are excluded from model reference calculations.</li>
         <li>Open-Meteo precipitation & evapotranspiration telemetry.</li>
       </ul>
       <div class="notes"><strong>Presenter Script:</strong> "Here on the HydroAI home dashboard, users select their target geological basin in one click..."</div>
@@ -104,7 +104,7 @@ export default function PresentationDownloadModal({ isOpen, onClose }) {
     <div class="slide">
       <span class="cat">Slide 04 / 10 · Ground Truth</span>
       <h2>Regional Reference Borehole Network & Ground Truth</h2>
-      <p>42+ verified field wells with yield, depth & fluoride alert mapping.</p>
+      <p>Prototype well records with yield, depth and fluoride fields; source provenance is unverified.</p>
       <ul>
         <li>Color-coded empirical borehole markers displaying actual drilling depth & yield.</li>
         <li>Regional water-quality alerts for high fluoride and salinity concentrations.</li>
@@ -128,10 +128,10 @@ export default function PresentationDownloadModal({ isOpen, onClose }) {
       <h2>Executive Aquifer Feasibility & Water Hit Potential</h2>
       <p>Indicative hit score, target drilling depth & resting water table level.</p>
       <ul>
-        <li>82% Water Hit Potential with high feasibility rating.</li>
-        <li>Recommended target depth 95–140m (median 118m) and static level 42m.</li>
+        <li>Rule-based screening score is uncalibrated and is not a probability of success.</li>
+        <li>Depth and water-level outputs are preliminary estimates requiring local professional confirmation.</li>
       </ul>
-      <div class="notes"><strong>Presenter Script:</strong> "This is the executive summary. The site scores an 82% Water Hit Potential with 1.4M KES turnkey budget..."</div>
+      <div class="notes"><strong>Presenter Script:</strong> "This is an uncalibrated screening assessment, not a success probability. Confirm the site with field investigation before making a drilling decision..."</div>
     </div>
 
     <div class="slide">

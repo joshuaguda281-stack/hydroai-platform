@@ -239,6 +239,11 @@ export async function fetchPublicSettingsFromFirestore() {
 
 // --- Provider profiles ------------------------------------------------------
 
+export async function fetchPublicDrillingProviders() {
+  const data = await apiFetch("/providers");
+  return Array.isArray(data?.providers) ? data.providers : [];
+}
+
 export async function fetchMyProviderProfile() {
   try {
     const data = await apiFetch("/providers/me");
@@ -275,6 +280,13 @@ export async function updateQuoteStatusInFirestore(quoteId, nextStatus, extra = 
   return apiFetch(`/quotes/${encodeURIComponent(quoteId)}/status`, {
     method: "PATCH",
     body: JSON.stringify({ status: nextStatus, ...extra }),
+  });
+}
+
+export async function submitDrillingFieldLog(quoteId, payload) {
+  return apiFetch(`/quotes/${encodeURIComponent(quoteId)}/field-logs`, {
+    method: "POST",
+    body: JSON.stringify(payload),
   });
 }
 

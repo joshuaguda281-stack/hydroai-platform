@@ -134,6 +134,8 @@ export class InMemoryStore {
   settings: Map<string, PlatformSetting> = new Map();
   auditLogs: AdminAuditLog[] = [];
   sessions: Map<string, AuthSession> = new Map();
+  waterMeters: WaterMeter[] = [];
+  waterReadings: WaterMeterReading[] = [];
 
   private userSeq = 1;
   private boreholeSeq = 1;
@@ -160,7 +162,7 @@ export class InMemoryStore {
     if (snapshot?.version !== 1 || !snapshot.data || !Array.isArray(snapshot.data.users)) {
       throw new Error(`Persistent store at ${this.persistencePath} has an unsupported or invalid format.`);
     }
-    for (const key of ["users", "boreholes", "faultLines", "providers", "quotes", "evidence", "auditLogs"] as const) {
+    for (const key of ["users", "boreholes", "faultLines", "providers", "quotes", "evidence", "auditLogs", "waterMeters", "waterReadings"] as const) {
       if (Array.isArray(snapshot.data[key])) (this as any)[key] = snapshot.data[key];
     }
     this.settings = new Map(Array.isArray(snapshot.data.settings) ? snapshot.data.settings : []);
@@ -188,6 +190,7 @@ export class InMemoryStore {
       users: this.users, boreholes: this.boreholes, faultLines: this.faultLines, providers: this.providers,
       quotes: this.quotes, evidence: this.evidence, settings: Array.from(this.settings.entries()),
       auditLogs: this.auditLogs, sessions: Array.from(this.sessions.entries()),
+      waterMeters: this.waterMeters, waterReadings: this.waterReadings,
     };
     const snapshot = { version: 1, savedAt: new Date().toISOString(), data, sequences: {
       user: this.userSeq, borehole: this.boreholeSeq, faultLine: this.faultLineSeq, evidence: this.evidenceSeq, auditLog: this.auditLogSeq,

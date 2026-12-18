@@ -40,6 +40,7 @@ import {
   FileText,
   Activity,
   Compass,
+  Wrench,
 } from "lucide-react";
 import {
   AccountDialog,
@@ -57,6 +58,7 @@ const AdminPortal = lazy(() => import("./AdminPortal.jsx"));
 const GoogleMapView = lazy(() => import("./GoogleMapView.jsx"));
 const GeminiAssistantDrawer = lazy(() => import("./GeminiAssistantDrawer.jsx"));
 const AiDashboard = lazy(() => import("./AiDashboard.jsx"));
+const WaterMonitoring = lazy(() => import("./WaterMonitoring.jsx"));
 import { AI_ROLES } from "./hydroAdvisorConfig.js";
 import { parseVesCsvText } from "./vesCsv.js";
 
@@ -1195,6 +1197,15 @@ export default function App() {
             <Activity size={14} /> AI Dashboard
           </button>
 
+          <button
+            type="button"
+            className={`hydro-nav-tab ${activeView === "water-monitoring" ? "is-active" : ""}`}
+            onClick={() => setActiveView("water-monitoring")}
+            title="Household water use, quality screening and equipment planning"
+          >
+            <Wrench size={14} /> Water Monitor
+          </button>
+
           {accountUser?.role === "admin" ? (
             <button
               type="button"
@@ -1854,8 +1865,7 @@ export default function App() {
                       <div className="assessment-quality__notice">
                         <strong>Important scientific limitation</strong>
                         <p>
-                          This is a preliminary, model-assisted site assessment, not confirmation of groundwater or drilling success.
-                          Confirm conditions through professional hydrogeological investigation, field geophysics and pumping tests before drilling.
+                          This is a preliminary rule-based screening assessment, not confirmation of groundwater or drilling success. The displayed score is not a statistically calibrated probability; {report.model_quality?.local_reference_well_count ?? report.spatial_context?.neighbor_count ?? 0} nearby reference records were available. This deployment does not yet have independent source verification for every well record, so the score is for triage only. Confirm conditions through professional hydrogeological investigation, field geophysics and pumping tests before drilling.
                         </p>
                       </div>
                     </section>
@@ -2357,6 +2367,7 @@ export default function App() {
                   coords={coords}
                   siteReport={report}
                   accountUser={accountUser}
+                  onRegisterCompany={() => openAccountDialog("signup", "provider")}
                 />
               </div>
             )}
@@ -2602,6 +2613,12 @@ export default function App() {
               onAccountChange={setAccountUser}
               onBackToSite={() => setActiveView("analysis")}
             />
+          ) : activeView === "water-monitoring" ? (
+            <WaterMonitoring
+              user={accountUser}
+              onSignIn={() => openAccountDialog("signin", "customer")}
+              onBack={() => setActiveView("analysis")}
+            />
           ) : activeView === "ai-dashboard" ? (
             <AiDashboard
               roles={AI_ROLES}
@@ -2636,7 +2653,7 @@ export default function App() {
                   <h2>AI-Powered Groundwater Siting &amp; Borehole Engineering</h2>
                   <p>
                     Comprehensive hydrogeological exploration across Kenya. Combining 10m satellite terrain elevation,
-                    42+ calibrated regional reference boreholes, 12 mapped Rift Valley fault lineaments, 1D Schlumberger
+                    prototype reference points (not independently verified or used for calibrated predictions), mapped fault context, 1D Schlumberger
                     VES resistivity inversion, 14-day rainfall recharge telemetry, solar pump sizing, and licensed drilling contractors.
                   </p>
                   <div className="hydro-showcase-actions">
@@ -2722,7 +2739,7 @@ export default function App() {
                     <span className="hydro-showcase-card__eyebrow">INSTANT SITING LAUNCHER</span>
                     <h3>Explore Kenya Groundwater Basins</h3>
                     <p>
-                      Select an exploration basin to immediately evaluate water hit probability, target depth range,
+                      Select an exploration basin to immediately review an uncalibrated siting score and target depth range,
                       static water level, and local drilling recommendations.
                     </p>
                   </div>

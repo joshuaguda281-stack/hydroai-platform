@@ -29,7 +29,7 @@ function HitProbabilityGauge({ pct }) {
     safePct >= 70 ? "#34d399" : safePct >= 50 ? "#22d3ee" : "#fbbf24";
 
   return (
-    <div className="ai-gauge-wrap" aria-label={`Aquifer hit probability ${safePct}%`}>
+    <div className="ai-gauge-wrap" aria-label={`Uncalibrated aquifer screening score ${safePct} out of 100`}>
       <svg className="ai-gauge-svg" viewBox="0 0 60 60">
         <circle
           cx="30"
@@ -228,7 +228,7 @@ export default function AiDashboard({
             <section className="ai-kpi-grid" aria-label="Hydrogeological telemetry KPIs">
               <div className="ai-kpi-card">
                 <div className="ai-kpi-card__body">
-                  <div className="ai-kpi-card__label">Aquifer Hit Probability</div>
+                  <div className="ai-kpi-card__label">Siting Screening Score</div>
                   <div className="ai-kpi-card__value is-cyan">{m.hitProbabilityPct}%</div>
                   <div className="ai-kpi-card__sub">Slope {m.slopeDeg}°</div>
                 </div>

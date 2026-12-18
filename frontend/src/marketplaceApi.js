@@ -6,6 +6,7 @@ function normalizeQuoteRecord(item) {
     area: item.area_label || item.area || "Selected site",
     status: item.status || "New",
     createdAt: item.created_at || null,
+    fieldLogs: Array.isArray(item.field_logs) ? item.field_logs : [],
     provider: {
       id: item.provider_id,
       name: item.provider_name,

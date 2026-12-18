@@ -10,6 +10,7 @@ import { GoogleGenAI } from "@google/genai";
 import { OAuth2Client } from "google-auth-library";
 import { createServer as createViteServer } from "vite";
 import { store, User } from "./server/store.js";
+import { PgStore } from "./server/store-pg.js";
 import { FixedWindowLimiter, fingerprint } from "./server/security.js";
 import { validateSignupInput } from "./server/authValidation.js";
 import {
@@ -54,6 +55,19 @@ const authLimits = new Map([
   ["/auth/signin", new FixedWindowLimiter(10, 15 * 60 * 1000)],
   ["/auth/google", new FixedWindowLimiter(20, 15 * 60 * 1000)],
 ]);
+
+// Initialize PostgreSQL store if DATABASE_URL is provided
+let pgStore: PgStore | null = null;
+if (process.env.DATABASE_URL) {
+  pgStore = new PgStore({
+    connectionString: process.env.DATABASE_URL,
+    ssl: { rejectUnauthorized: false },
+  });
+  pgStore.init().catch((err) => {
+    console.error("[PgStore] Failed to initialize:", err);
+    pgStore = null;
+  });
+}
 
 app.use((req, res, next) => {
   res.once("finish", () => store.schedulePersist());

@@ -560,6 +560,7 @@ export function extractSpatialFeatures(
   const nearestFault = faultDistances.length > 0 ? Math.min(...faultDistances) : null;
 
   const valid = boreholes
+    .filter((b) => b.provenance_status === "independently_verified")
     .filter((b) => b.total_depth_m !== null && b.total_depth_m !== undefined)
     .map((b) => ({
       borehole: b,
@@ -950,6 +951,12 @@ export function predictFeasibility(
       water_quality_alerts: [
         `Open Water Body Detected (${water.water_body_name} — ${water.water_body_type}): Do not drill a land borehole or dig a ground pit here. Treat water quality as surface lake/marine water (test salinity/conductivity, turbidity, algae/coliforms, and treatment needs).`,
       ],
+      model_quality: {
+        model_type: "water-body rule check",
+        calibration_status: "not_applicable",
+        local_reference_well_count: 0,
+        note: "Surface water detected; terrestrial borehole-success scoring is not applicable.",
+      },
       soil_and_digging: soil,
       earth_layout_to_core: buildEarthLayoutToCore(
         depth,
@@ -1077,6 +1084,12 @@ export function predictFeasibility(
 
   return {
     hit_probability_pct: probability,
+    model_quality: {
+      model_type: "rule-based hydrogeology screening estimator",
+      calibration_status: "not_calibrated",
+      local_reference_well_count: Number(spatial.neighbor_count) || 0,
+      note: "Displayed score is not a statistically calibrated drilling-success probability. Verify local records and confirm with field investigation and pumping tests.",
+    },
     estimated_depth_range_m: depthRange,
     estimated_static_water_level_m: swl,
     estimated_yield_m3_hr_range: [yieldLow, yieldHigh],

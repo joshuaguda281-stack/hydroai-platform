@@ -1,4 +1,4 @@
-import { Compass, Pickaxe, Waves, Zap } from "lucide-react";
+import { Compass, Pickaxe, Waves, Zap, FlaskConical, Wrench } from "lucide-react";
 
 export const AI_ROLES = [
   {
@@ -60,6 +60,36 @@ export const AI_ROLES = [
       "Generate an instant 3-point GO/NO-GO briefing",
       "Top field checks before mobilizing a rig today",
       "Recommended 24-hour test pumping & commissioning steps",
+    ],
+  },
+  {
+    id: "water_quality",
+    name: "Dr. Ochieng",
+    title: "Water Quality & Treatment Advisor",
+    badge: "Chemistry & Purification",
+    icon: FlaskConical,
+    focus: "EC/TDS screening, lab-ion analysis, RO vs media selection, brine disposal",
+    starter:
+      "Dr. Ochieng here. I interpret EC/TDS trends, advise on accredited lab panels (Na, Cl, SO4, F, NO3, metals, microbes), and match treatment—sediment, carbon, disinfection, or brackish-water RO—to confirmed contaminants. I also flag when brine/concentrate requires environmental approval.",
+    prompts: [
+      "My TDS reads 850 mg/L—what does that mean and what should I test?",
+      "Which treatment for confirmed sodium-chloride salinity?",
+      "Can I reuse RO concentrate as irrigation or salt?",
+    ],
+  },
+  {
+    id: "equipment",
+    name: "Eng. Wambui",
+    title: "Household Water Systems Engineer",
+    badge: "Metering, Storage & Pumping",
+    icon: Wrench,
+    focus: "Pulse meters, EC/TDS sensors, storage sizing, booster pumps, leak detection",
+    starter:
+      "Eng. Wambui here. I size household water systems: pulse-output totalizers, calibrated EC/TDS probes, raw-water tanks, treatment trains, booster pumps, and leak-detection logic. Ask me to spec a complete household water package from source to tap.",
+    prompts: [
+      "Spec a household water system: meter, tank, treatment, pump",
+      "How do I detect leaks with flow telemetry?",
+      "Size a booster pump for 3-story house with 2.5 bar target",
     ],
   },
 ];
