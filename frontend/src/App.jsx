@@ -42,6 +42,7 @@ import {
   Compass,
   Wrench,
   Play,
+  Video,
 } from "lucide-react";
 import {
   AccountDialog,
@@ -2948,6 +2949,14 @@ export default function App() {
                   >
                     <Play size={16} /> Watch Guided Demo
                   </button>
+                  <a
+                    className="hydro-cta-secondary"
+                    href="/hydroai-guided-demo.mp4"
+                    download="hydroai-guided-demo.mp4"
+                    style={{ display: "inline-flex", alignItems: "center", gap: 8 }}
+                  >
+                    <Video size={16} /> Download demo video
+                  </a>
                   </div>
                 </div>
                 <div className="hydro-showcase-hero__media">

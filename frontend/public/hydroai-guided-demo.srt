@@ -1,0 +1,89 @@
+1
+00:00:00,000 --> 00:00:14,520
+STEP 01 · WELCOME
+Welcome to HydroAI, the AI powered groundwater siting platform for Kenya. This narrated walkthrough shows the full journey, from satellite siting to drilling quotes, portals, and administration.
+
+2
+00:00:15,420 --> 00:00:24,108
+STEP 02 · LANDING PAGE
+The landing page presents the platform promise: ten metre satellite terrain, reference borehole logs, mapped fault structures, VES inversion, rainfall recharge telemetry, and a licensed drilling marketplace.
+
+3
+00:00:25,008 --> 00:00:36,720
+STEP 03 · SITING MAP
+In the interactive workspace we pin Karen, on the Rift escarpment fracture zone, at latitude minus one point three two, longitude thirty six point seven one.
+
+4
+00:00:37,620 --> 00:00:51,108
+STEP 04 · SITE CONFIGURATION
+Choose the intended water use, upload an optional VES resistivity CSV, and press analyze. Every input maps to a hydrogeological parameter used by the engine.
+
+5
+00:00:52,008 --> 00:01:03,696
+STEP 05 · FEASIBILITY RESULTS
+The engine returns drilling success probability, estimated depth range, static water level, expected yield, and indicative cost in Kenyan shillings.
+
+6
+00:01:04,596 --> 00:01:15,036
+STEP 06 · SUBSURFACE & VES
+The subsurface tab shows the geological profile, nearby borehole statistics, fault distance, and inverted VES resistivity layers.
+
+7
+00:01:15,936 --> 00:01:26,256
+STEP 07 · SOIL & DRILLING
+Soil and drilling assessment identifies ground conditions and recommends the rig, for example a DTH air hammer for lateritic loam over saprolite.
+
+8
+00:01:27,156 --> 00:01:37,788
+STEP 08 · FULL REPORT
+The full report adds rainfall versus evaporation balance, earth layers to the core, water quality alerts, and the recommended next engineering step.
+
+9
+00:01:38,688 --> 00:01:47,448
+STEP 09 · CONTRACTOR MARKETPLACE
+The contractor marketplace lists licensed drillers with service areas, rigs, WRA licences, and rates.
+
+10
+00:01:48,348 --> 00:01:58,284
+STEP 10 · REQUEST A QUOTE
+A customer requests a drilling quote for the analysed site. Target depth, water use, and permit options carry straight from the report.
+
+11
+00:01:59,184 --> 00:02:10,752
+STEP 11 · ACCOUNT SIGN-UP
+Account creation is detail-first: name, email, password, and account type. Google sign-in remains available as an optional second path.
+
+12
+00:02:11,652 --> 00:02:25,860
+STEP 12 · CUSTOMER PORTAL
+The customer portal tracks each request end to end: provider, area, depth, estimated cost, and status from New through Contacted, Site Visited, Quoted, or Declined.
+
+13
+00:02:26,760 --> 00:02:39,048
+STEP 13 · DRILLER PORTAL
+The driller portal manages the company profile, verification status, service areas, rigs and equipment, and assigned quote requests with status updates and driller notes.
+
+14
+00:02:39,948 --> 00:02:55,068
+STEP 14 · EVIDENCE REGISTRY
+The evidence registry gives every borehole claim a provenance trail: WRA records, pumping tests, and surveys, each marked unreviewed, source supported, independently verified, or rejected.
+
+15
+00:02:55,968 --> 00:03:07,968
+STEP 15 · AI ADVISOR
+The AI advisor hosts role based briefings for hydrogeologists, drilling engineers, procurement officers, and regulators, chatting against the same spatial engine.
+
+16
+00:03:08,868 --> 00:03:19,908
+STEP 16 · WATER MONITORING
+Water monitoring tracks rainfall recharge, evapotranspiration, and household meter telemetry, so customers keep watching their catchment after drilling.
+
+17
+00:03:20,808 --> 00:03:35,688
+STEP 17 · ADMIN CONTROL PLANE
+The admin control plane manages users and roles, boreholes, faults, providers, quotes, evidence review, platform settings, and an immutable audit trail, all persisted in Postgres.
+
+18
+00:03:36,588 --> 00:03:48,324
+STEP 18 · CLOSING
+That completes the HydroAI prototype walkthrough. Replay the in-app guided demo any time, or download this video to share the platform's full potential.
