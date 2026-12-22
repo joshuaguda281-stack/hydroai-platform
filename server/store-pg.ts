@@ -11,9 +11,12 @@ export class PgStore {
   private usePg: boolean = true;
 
   constructor(config: PgStoreConfig) {
+    const wantsSsl =
+      config.ssl === true ||
+      (typeof process.env.HYDROAI_PG_SSL === "string" && process.env.HYDROAI_PG_SSL.toLowerCase() === "true");
     this.pool = new Pool({
       connectionString: config.connectionString,
-      ssl: config.ssl ?? { rejectUnauthorized: false },
+      ssl: wantsSsl ? { rejectUnauthorized: false } : undefined,
       max: 20,
       idleTimeoutMillis: 30000,
       connectionTimeoutMillis: 5000,
@@ -31,8 +34,9 @@ export class PgStore {
       await this.runMigrations(client);
       console.log("[PgStore] Database initialized");
     } catch (err) {
-      console.error("[PgStore] Migration failed, falling back to file store", err);
+      console.error("[PgStore] Migration failed", err);
       this.usePg = false;
+      throw err;
     } finally {
       client.release();
     }
@@ -96,7 +100,7 @@ export class PgStore {
         customer_id INTEGER NOT NULL REFERENCES users(id),
         customer_name TEXT NOT NULL,
         customer_email TEXT NOT NULL,
-        provider_id UUID NOT NULL REFERENCES providers(id),
+        provider_id TEXT NOT NULL DEFAULT '',
         provider_name TEXT NOT NULL,
         area_label TEXT NOT NULL,
         latitude DOUBLE PRECISION NOT NULL,
@@ -229,6 +233,8 @@ export class PgStore {
       CREATE INDEX IF NOT EXISTS idx_quotes_provider ON quotes (provider_id);
       CREATE INDEX IF NOT EXISTS idx_readings_meter ON water_readings (meter_id, recorded_at);
       CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions (expires_at);
+      ALTER TABLE quotes DROP CONSTRAINT IF EXISTS quotes_provider_id_fkey;
+      ALTER TABLE quotes ALTER COLUMN provider_id TYPE TEXT;
     `);
   }
 
@@ -328,7 +334,227 @@ export class PgStore {
     await this.pool.query("DELETE FROM sessions WHERE token_hash = $1", [tokenHash]);
   }
 
-  // Placeholder methods - to be implemented as needed
-  // The existing file-based store will be used as fallback
-  // This is a minimal PG adapter for critical auth data
+  // ── Full-store hydration & write-through sync ──────────────────────────────
+  private iso(value: any): string | null {
+    if (value === null || value === undefined) return null;
+    if (value instanceof Date) return value.toISOString();
+    return String(value);
+  }
+
+  async hydrate(): Promise<any> {
+    const read = async (table: string) => (await this.pool.query(`SELECT * FROM ${table}`)).rows;
+    const [users, boreholes, faultLines, providers, quotes, evidence, settingsRows, auditLogs, sessionRows, waterMeters, waterReadings] =
+      await Promise.all([
+        read("users"), read("boreholes"), read("fault_lines"), read("providers"), read("quotes"),
+        read("evidence"), read("settings"), read("audit_logs"), read("sessions"),
+        read("water_meters"), read("water_readings"),
+      ]);
+    const fix = (row: any) => {
+      const out: any = { ...row };
+      for (const key of Object.keys(out)) {
+        if (out[key] instanceof Date) out[key] = out[key].toISOString();
+      }
+      if (typeof out.site_snapshot === "string") {
+        try { out.site_snapshot = JSON.parse(out.site_snapshot); } catch { out.site_snapshot = {}; }
+      }
+      return out;
+    };
+    const hasRows = (rows: any[]) => Array.isArray(rows) && rows.length > 0;
+    const sessions = sessionRows.map((row: any) => [row.token_hash, {
+      token_hash: row.token_hash,
+      user_id: Number(row.user_id),
+      expires_at: this.iso(row.expires_at) as string,
+    }]);
+    const settings = settingsRows.map((row: any) => [row.key, {
+      key: row.key,
+      value: String(row.value ?? ""),
+      description: String(row.description ?? ""),
+      updated_at: this.iso(row.updated_at) as string,
+    }]);
+    return {
+      empty: !hasRows(users) && !hasRows(boreholes) && !hasRows(settingsRows),
+      users: users.map(fix),
+      boreholes: boreholes.map(fix),
+      faultLines: faultLines.map(fix),
+      providers: providers.map(fix),
+      quotes: quotes.map(fix),
+      evidence: evidence.map(fix),
+      auditLogs: auditLogs.map(fix),
+      sessions,
+      settings,
+      waterMeters: waterMeters.map(fix),
+      waterReadings: waterReadings.map(fix),
+    };
+  }
+
+  async sync(data: {
+    users: any[]; boreholes: any[]; faultLines: any[]; providers: any[];
+    quotes: any[]; evidence: any[]; settings: [string, any][]; auditLogs: any[];
+    sessions: [string, any][]; waterMeters: any[]; waterReadings: any[];
+  }): Promise<void> {
+    const client = await this.pool.connect();
+    const j = (value: any) => (value === undefined || value === null ? null : JSON.stringify(value));
+    try {
+      await client.query("BEGIN");
+      for (const u of data.users) {
+        await client.query(
+          `INSERT INTO users (id,name,email,password_hash,google_sub,role,is_active,created_at)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+           ON CONFLICT (id) DO UPDATE SET name=EXCLUDED.name,email=EXCLUDED.email,
+             password_hash=EXCLUDED.password_hash,google_sub=EXCLUDED.google_sub,
+             role=EXCLUDED.role,is_active=EXCLUDED.is_active`,
+          [u.id, u.name, u.email, u.password_hash ?? null, u.google_sub ?? null, u.role, u.is_active !== false, u.created_at]
+        );
+      }
+      for (const b of data.boreholes) {
+        await client.query(
+          `INSERT INTO boreholes (id,site_code,area_name,latitude,longitude,total_depth_m,yield_m3_hr,is_successful,high_fluoride,created_at)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+           ON CONFLICT (id) DO UPDATE SET site_code=EXCLUDED.site_code,area_name=EXCLUDED.area_name,
+             latitude=EXCLUDED.latitude,longitude=EXCLUDED.longitude,total_depth_m=EXCLUDED.total_depth_m,
+             yield_m3_hr=EXCLUDED.yield_m3_hr,is_successful=EXCLUDED.is_successful,high_fluoride=EXCLUDED.high_fluoride`,
+          [b.id, b.site_code, b.area_name, b.latitude, b.longitude, b.total_depth_m ?? null, b.yield_m3_hr ?? null,
+           b.is_successful !== false, b.high_fluoride === true, b.created_at]
+        );
+      }
+      for (const f of data.faultLines) {
+        await client.query(
+          `INSERT INTO fault_lines (id,name,wkt_geometry,created_at) VALUES ($1,$2,$3,$4)
+           ON CONFLICT (id) DO UPDATE SET name=EXCLUDED.name,wkt_geometry=EXCLUDED.wkt_geometry`,
+          [f.id, f.name, f.wkt_geometry, f.created_at]
+        );
+      }
+      for (const pr of data.providers) {
+        await client.query(
+          `INSERT INTO providers (id,user_id,business_name,contact_phone,county,service_areas,services,
+             rigs_and_equipment,wra_licence_number,nca_registration_number,verification_status,
+             availability_status,created_at,updated_at)
+           VALUES ($1::uuid,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+           ON CONFLICT (id) DO UPDATE SET user_id=EXCLUDED.user_id,business_name=EXCLUDED.business_name,
+             contact_phone=EXCLUDED.contact_phone,county=EXCLUDED.county,service_areas=EXCLUDED.service_areas,
+             services=EXCLUDED.services,rigs_and_equipment=EXCLUDED.rigs_and_equipment,
+             wra_licence_number=EXCLUDED.wra_licence_number,nca_registration_number=EXCLUDED.nca_registration_number,
+             verification_status=EXCLUDED.verification_status,availability_status=EXCLUDED.availability_status,
+             updated_at=EXCLUDED.updated_at`,
+          [pr.id, pr.user_id, pr.business_name, pr.contact_phone, pr.county,
+           pr.service_areas ?? [], pr.services ?? [], pr.rigs_and_equipment ?? "",
+           pr.wra_licence_number ?? null, pr.nca_registration_number ?? null,
+           pr.verification_status ?? "Pending", pr.availability_status ?? "Available",
+           pr.created_at, pr.updated_at ?? pr.created_at]
+        );
+      }
+      for (const q of data.quotes) {
+        await client.query(
+          `INSERT INTO quotes (id,customer_id,customer_name,customer_email,provider_id,provider_name,
+             area_label,latitude,longitude,parcel_id,target_depth_m,water_use,include_permits,
+             rate_per_m_kes,estimated_drilling_kes,quoted_total_kes,site_notes,driller_notes,
+             site_snapshot,status,created_at,updated_at)
+           VALUES ($1::uuid,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)
+           ON CONFLICT (id) DO UPDATE SET customer_name=EXCLUDED.customer_name,
+             customer_email=EXCLUDED.customer_email,provider_name=EXCLUDED.provider_name,
+             area_label=EXCLUDED.area_label,target_depth_m=EXCLUDED.target_depth_m,
+             water_use=EXCLUDED.water_use,include_permits=EXCLUDED.include_permits,
+             rate_per_m_kes=EXCLUDED.rate_per_m_kes,estimated_drilling_kes=EXCLUDED.estimated_drilling_kes,
+             quoted_total_kes=EXCLUDED.quoted_total_kes,site_notes=EXCLUDED.site_notes,
+             driller_notes=EXCLUDED.driller_notes,site_snapshot=EXCLUDED.site_snapshot,
+             status=EXCLUDED.status,updated_at=EXCLUDED.updated_at`,
+          [q.id, q.customer_id, q.customer_name, q.customer_email, String(q.provider_id ?? ""),
+           q.provider_name ?? "", q.area_label ?? "", q.latitude, q.longitude, q.parcel_id ?? null,
+           q.target_depth_m, q.water_use ?? "Domestic", q.include_permits !== false,
+           q.rate_per_m_kes, q.estimated_drilling_kes, q.quoted_total_kes ?? null,
+           q.site_notes ?? null, q.driller_notes ?? null, j(q.site_snapshot ?? {}) ?? "{}",
+           q.status ?? "New", q.created_at, q.updated_at ?? q.created_at]
+        );
+      }
+      for (const e of data.evidence) {
+        await client.query(
+          `INSERT INTO evidence (id,borehole_id,source_type,source_name,source_reference,
+             source_document_title,source_date,reported_outcome,reported_total_depth_m,
+             reported_yield_m3_hr,reported_water_level_m,reported_static_water_level_m,
+             reported_ec_us_cm,reported_tds_mg_l,review_status,reviewer,reviewed_at,
+             review_notes,created_at)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)
+           ON CONFLICT (id) DO UPDATE SET source_type=EXCLUDED.source_type,source_name=EXCLUDED.source_name,
+             source_reference=EXCLUDED.source_reference,reported_outcome=EXCLUDED.reported_outcome,
+             reported_total_depth_m=EXCLUDED.reported_total_depth_m,reported_yield_m3_hr=EXCLUDED.reported_yield_m3_hr,
+             review_status=EXCLUDED.review_status,reviewer=EXCLUDED.reviewer,reviewed_at=EXCLUDED.reviewed_at,
+             review_notes=EXCLUDED.review_notes`,
+          [e.id, e.borehole_id, e.source_type ?? "other", e.source_name, e.source_reference,
+           e.source_document_title ?? null, e.source_date ?? null, e.reported_outcome ?? null,
+           e.reported_total_depth_m ?? null, e.reported_yield_m3_hr ?? null,
+           e.reported_water_level_m ?? null, e.reported_static_water_level_m ?? null,
+           e.reported_ec_us_cm ?? null, e.reported_tds_mg_l ?? null,
+           e.review_status ?? "unreviewed", e.reviewer ?? null, e.reviewed_at ?? null,
+           e.review_notes ?? null, e.created_at]
+        );
+      }
+      for (const [, setting] of data.settings) {
+        await client.query(
+          `INSERT INTO settings (key,value,description,updated_at) VALUES ($1,$2,$3,$4)
+           ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value,description=EXCLUDED.description,
+             updated_at=EXCLUDED.updated_at`,
+          [setting.key, setting.value, setting.description ?? "", setting.updated_at]
+        );
+      }
+      for (const log of data.auditLogs) {
+        await client.query(
+          `INSERT INTO audit_logs (id,actor_user_id,actor_email,action,entity_type,entity_id,
+             before_data,after_data,summary,created_at)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+           ON CONFLICT (id) DO UPDATE SET actor_email=EXCLUDED.actor_email,action=EXCLUDED.action,
+             entity_type=EXCLUDED.entity_type,entity_id=EXCLUDED.entity_id,summary=EXCLUDED.summary`,
+          [log.id, String(log.actor_user_id), log.actor_email, log.action, log.entity_type,
+           log.entity_id ?? null, j(log.before_data), j(log.after_data), log.summary ?? null, log.created_at]
+        );
+      }
+      for (const [, sess] of data.sessions) {
+        await client.query(
+          `INSERT INTO sessions (token_hash,user_id,expires_at) VALUES ($1,$2,$3)
+           ON CONFLICT (token_hash) DO NOTHING`,
+          [sess.token_hash, sess.user_id, sess.expires_at]
+        );
+      }
+      for (const m of data.waterMeters) {
+        await client.query(
+          `INSERT INTO water_meters (id,owner_user_id,name,location,daily_limit_liters,
+             tds_warning_threshold_mg_l,ec_warning_threshold_us_cm,device_key_hash,created_at,last_seen_at)
+           VALUES ($1::uuid,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+           ON CONFLICT (id) DO UPDATE SET name=EXCLUDED.name,location=EXCLUDED.location,
+             daily_limit_liters=EXCLUDED.daily_limit_liters,last_seen_at=EXCLUDED.last_seen_at`,
+          [m.id, m.owner_user_id, m.name, m.location ?? null, m.daily_limit_liters,
+           m.tds_warning_threshold_mg_l ?? null, m.ec_warning_threshold_us_cm ?? null,
+           m.device_key_hash, m.created_at, m.last_seen_at ?? null]
+        );
+      }
+      for (const r of data.waterReadings) {
+        await client.query(
+          `INSERT INTO water_readings (id,meter_id,owner_user_id,recorded_at,total_liters,
+             flow_lpm,ec_us_cm,tds_mg_l,temperature_c,source)
+           VALUES ($1::uuid,$2::uuid,$3,$4,$5,$6,$7,$8,$9,$10)
+           ON CONFLICT (id) DO NOTHING`,
+          [r.id, r.meter_id, r.owner_user_id, r.recorded_at, r.total_liters,
+           r.flow_lpm ?? null, r.ec_us_cm ?? null, r.tds_mg_l ?? null,
+           r.temperature_c ?? null, r.source ?? "manual"]
+        );
+      }
+      await client.query("DELETE FROM sessions WHERE expires_at <= NOW()");
+      for (const [table, seqName] of [
+        ["users", "user"], ["boreholes", "borehole"], ["fault_lines", "fault_line"],
+        ["evidence", "evidence"], ["audit_logs", "audit_log"],
+      ] as const) {
+        await client.query(
+          `SELECT setval(pg_get_serial_sequence($1, 'id'),
+             GREATEST((SELECT COALESCE(MAX(id), 1) FROM ${table}), 1), true)`,
+          [table]
+        );
+        void seqName;
+      }
+      await client.query("COMMIT");
+    } catch (err) {
+      await client.query("ROLLBACK").catch(() => {});
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
 }

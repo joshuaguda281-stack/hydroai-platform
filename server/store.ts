@@ -148,7 +148,9 @@ export class InMemoryStore {
   constructor() {
     this.seed();
     this.persistencePath = process.env.HYDROAI_DATA_FILE || path.resolve(process.cwd(), "persisted/platform-store.json");
-    this.restore();
+    // Postgres is the source of truth when DATABASE_URL is set; only restore
+    // the JSON snapshot when no database is configured.
+    if (!process.env.DATABASE_URL) this.restore();
   }
 
   private restore() {
@@ -172,6 +174,65 @@ export class InMemoryStore {
     this.faultLineSeq = Math.max(1, Number(snapshot.sequences?.faultLine) || 1, ...this.faultLines.map((x) => x.id + 1));
     this.evidenceSeq = Math.max(1, Number(snapshot.sequences?.evidence) || 1, ...this.evidence.map((x) => x.id + 1));
     this.auditLogSeq = Math.max(1, Number(snapshot.sequences?.auditLog) || 1, ...this.auditLogs.map((x) => x.id + 1));
+  }
+
+  private pgBackend: { hydrate(): Promise<any>; sync(data: any): Promise<void> } | null = null;
+  private pgReady = false;
+
+  async attachPg(pg: { hydrate(): Promise<any>; sync(data: any): Promise<void> }): Promise<void> {
+    this.pgBackend = pg;
+    const snapshot = await pg.hydrate();
+    // Capture freshly seeded bcrypt hashes before any Postgres rows win the
+    // per-collection merge so legacy non-bcrypt rows can be repaired.
+    const seededHashes = new Map<string, string | undefined>();
+    for (const user of this.users) {
+      if (user.password_hash && user.password_hash.startsWith("$2")) {
+        seededHashes.set(user.email, user.password_hash);
+      }
+    }
+    if (snapshot && snapshot.empty !== true) {
+      // Merge per collection: Postgres rows win where the table has data;
+      // seeded/current rows fill any collection Postgres does not have yet.
+      const pick = <T>(pgRows: T[] | undefined, current: T[]): T[] =>
+        Array.isArray(pgRows) && pgRows.length > 0 ? pgRows : current;
+      this.users = pick(snapshot.users, this.users).map((user) => {
+        const seededHash = seededHashes.get(user.email);
+        if (seededHash && user.password_hash && !user.password_hash.startsWith("$2")) {
+          return { ...user, password_hash: seededHash };
+        }
+        return user;
+      });
+      this.boreholes = pick(snapshot.boreholes, this.boreholes);
+      this.faultLines = pick(snapshot.faultLines, this.faultLines);
+      this.providers = pick(snapshot.providers, this.providers);
+      this.quotes = pick(snapshot.quotes, this.quotes);
+      this.evidence = pick(snapshot.evidence, this.evidence);
+      this.auditLogs = pick(snapshot.auditLogs, this.auditLogs);
+      this.waterMeters = pick(snapshot.waterMeters, this.waterMeters);
+      this.waterReadings = pick(snapshot.waterReadings, this.waterReadings);
+      const mergedSettings = new Map<string, PlatformSetting>(
+        Array.isArray(snapshot.settings) ? snapshot.settings : []
+      );
+      for (const [key, value] of this.settings.entries()) {
+        if (!mergedSettings.has(key)) mergedSettings.set(key, value);
+      }
+      this.settings = mergedSettings;
+      // Merge live sessions so restarts keep users signed in.
+      for (const [hash, sess] of Array.isArray(snapshot.sessions) ? snapshot.sessions : []) {
+        if (!this.sessions.has(hash)) this.sessions.set(hash, sess);
+      }
+      this.userSeq = Math.max(1, ...this.users.map((x) => x.id + 1));
+      this.boreholeSeq = Math.max(1, ...this.boreholes.map((x) => x.id + 1));
+      this.faultLineSeq = Math.max(1, ...this.faultLines.map((x) => x.id + 1));
+      this.evidenceSeq = Math.max(1, ...this.evidence.map((x) => x.id + 1));
+      this.auditLogSeq = Math.max(1, ...this.auditLogs.map((x) => x.id + 1));
+    }
+    this.pgReady = true;
+    this.schedulePersist();
+  }
+
+  mode(): "postgres" | "atomic_json_file" {
+    return this.pgReady ? "postgres" : "atomic_json_file";
   }
 
   schedulePersist() {
@@ -200,6 +261,11 @@ export class InMemoryStore {
     fs.writeFileSync(tempPath, JSON.stringify(snapshot), { mode: 0o600 });
     fs.renameSync(tempPath, this.persistencePath);
     try { fs.chmodSync(this.persistencePath, 0o600); } catch { /* best effort on non-POSIX filesystems */ }
+    if (this.pgReady && this.pgBackend) {
+      this.pgBackend.sync(data).catch((error) => {
+        console.error("[HydroAI] Postgres write-through sync failed", error);
+      });
+    }
   }
 
   hashToken(token: string): string {
@@ -309,7 +375,9 @@ export class InMemoryStore {
       });
     }
 
-    if (isDevelopment) {
+    const seedDemoDataset =
+      isDevelopment || process.env.HYDROAI_SEED_DEMO_DATA === "true";
+    if (seedDemoDataset && process.env.HYDROAI_SEED_DEMO_DATA !== "false") {
       this.users.push(
         {
           id: this.userSeq++,
@@ -425,7 +493,7 @@ export class InMemoryStore {
     }
 
     // 4. Provider profile
-    if (process.env.NODE_ENV !== "production") {
+    if (seedDemoDataset && process.env.HYDROAI_SEED_DEMO_DATA !== "false") {
       this.providers.push({
         id: crypto.randomUUID(),
         user_id: 3,

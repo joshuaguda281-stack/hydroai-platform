@@ -59,14 +59,15 @@ const authLimits = new Map([
 // Initialize PostgreSQL store if DATABASE_URL is provided
 let pgStore: PgStore | null = null;
 if (process.env.DATABASE_URL) {
-  pgStore = new PgStore({
-    connectionString: process.env.DATABASE_URL,
-    ssl: { rejectUnauthorized: false },
-  });
-  pgStore.init().catch((err) => {
-    console.error("[PgStore] Failed to initialize:", err);
-    pgStore = null;
-  });
+  pgStore = new PgStore({ connectionString: process.env.DATABASE_URL });
+  pgStore
+    .init()
+    .then(() => store.attachPg(pgStore as PgStore))
+    .then(() => console.log("[HydroAI] Postgres store attached (primary persistence)"))
+    .catch((err) => {
+      console.error("[PgStore] Failed to initialize:", err);
+      pgStore = null;
+    });
 }
 
 app.use((req, res, next) => {
@@ -184,7 +185,7 @@ function userPayload(user: User) {
 app.get("/health", (_req, res) => {
   res.json({
     status: "ok",
-    storage_mode: "atomic_json_file",
+    storage_mode: store.mode(),
     database: "ok",
     google_signin_configured: true,
     scipy_inversion_enabled: true,
@@ -1071,7 +1072,7 @@ app.get("/admin-api/overview", (req, res) => {
 
   res.json({
     admin_user: { id: actor.id, name: actor.name, email: actor.email },
-    storage_mode: "atomic_json_file",
+    storage_mode: store.mode(),
     is_seeded: store.settings.has("seed_v1"),
     models,
     counts,

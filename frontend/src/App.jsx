@@ -41,6 +41,7 @@ import {
   Activity,
   Compass,
   Wrench,
+  Play,
 } from "lucide-react";
 import {
   AccountDialog,
@@ -66,8 +67,10 @@ import { getAnalyzeApiUrl, getGeolocateIpUrl, getSpatialLayersUrl } from "./apiC
 import {
   fetchPublicSettingsFromFirestore,
   fetchSessionUserProfile,
+  signInWithEmailPassword,
   signOutAccount,
 } from "./platformData.js";
+import { DemoBar, demoChime, narrateText } from "./DemoTour.jsx";
 import "./App.css";
 import "./modern-ui.css";
 
@@ -437,6 +440,15 @@ export default function App() {
   const [accountNotice, setAccountNotice] = useState("");
   const [authLoading, setAuthLoading] = useState(true);
   const [signingOut, setSigningOut] = useState(false);
+  const [demoRunning, setDemoRunning] = useState(false);
+  const [demoPaused, setDemoPaused] = useState(false);
+  const [demoIndex, setDemoIndex] = useState(0);
+  const [demoTitle, setDemoTitle] = useState("");
+  const [demoCaption, setDemoCaption] = useState("");
+  const [demoMuted, setDemoMuted] = useState(false);
+  const demoTokenRef = React.useRef(0);
+  const demoPausedRef = React.useRef(false);
+  const demoMutedRef = React.useRef(false);
   const [pendingApplication, setPendingApplication] = useState(null);
   const [applications, setApplications] = useState([]);
 
@@ -1129,9 +1141,260 @@ export default function App() {
     ? Math.round((Number(report.estimated_depth_range_m[0]) + Number(report.estimated_depth_range_m[1])) / 2)
     : 120;
 
+  // ── Guided narrated demo ──────────────────────────────────────────────────
+  demoPausedRef.current = demoPaused;
+  demoMutedRef.current = demoMuted;
+
+  const sleepMs = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const demoTop = () => {
+    try {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch {
+      window.scrollTo(0, 0);
+    }
+  };
+
+  const stopGuidedDemo = () => {
+    demoTokenRef.current += 1;
+    setDemoRunning(false);
+    setDemoPaused(false);
+    setDemoIndex(0);
+    setDemoTitle("");
+    setDemoCaption("");
+    try {
+      window.speechSynthesis?.cancel();
+    } catch {
+      // ignore
+    }
+  };
+
+  const pauseGuidedDemo = () => {
+    setDemoPaused(true);
+    try {
+      window.speechSynthesis?.cancel();
+    } catch {
+      // ignore
+    }
+  };
+
+  const signInDemoAccount = (email, password) => signInWithEmailPassword(email, password);
+
+  const demoSteps = [
+    {
+      title: "Welcome to HydroAI",
+      caption:
+        "Welcome to HydroAI, an AI powered groundwater siting platform for Kenya. This guided demo walks the full journey: satellite site selection, the aquifer feasibility report, the evidence registry, the drilling marketplace, customer and driller portals, the AI advisor, water monitoring, and the admin control plane.",
+      action: () => {
+        setActiveView("showcase");
+        demoTop();
+      },
+    },
+    {
+      title: "Landing page & live telemetry",
+      caption:
+        "The landing page summarises the platform promise: satellite terrain at ten metre resolution, reference borehole logs, mapped rift fault structures, VES resistivity inversion, rainfall recharge telemetry, and a licensed drilling marketplace. Basin cards launch instant siting analyses for Nairobi, Karen, Kitengela, Machakos and Kisumu.",
+    },
+    {
+      title: "Interactive satellite siting map",
+      caption:
+        "Now the interactive siting workspace. On the satellite map we pin Karen, on the Rift escarpment fracture zone, at latitude minus one point three two, longitude thirty six point seven one. Nearby borehole markers and fault lineaments appear as map layers, and the search box locates any place in Kenya.",
+      action: () => {
+        setActiveView("analysis");
+        setCoords({ lat: -1.32, lng: 36.71 });
+        setPlaceLabel("Karen / Langata, Nairobi");
+        setIntendedUse("domestic");
+        demoTop();
+      },
+    },
+    {
+      title: "Run the full feasibility analysis",
+      caption:
+        "Pressing Analyze sends the coordinate to the HydroAI engine. It combines neighbouring borehole statistics, fault distance, terrain slope, open water detection, a thirty day rain versus evaporation balance, and an optional one dimensional VES resistivity inversion. The engine then returns the full aquifer feasibility report.",
+      action: async () => {
+        demoTop();
+        await handleAnalyze({ preventDefault: () => {} });
+      },
+    },
+    {
+      title: "Aquifer feasibility report",
+      caption:
+        "Here is the report for Karen. The headline cards show drilling success probability, estimated depth range, static water level, expected yield, and indicative drilling cost in Kenyan shillings. Tabs then break down the subsurface profile, soil and manual digging assessment, earth layers to the core, rainfall evidence, the VES inversion, and the recommended next engineering step.",
+    },
+    {
+      title: "Contractor marketplace",
+      caption:
+        "Scrolling below the report, the contractor marketplace lists licensed drilling providers with service areas, rigs, WRA licences and rates. A customer can request a drilling quote for the site that was just analysed, with target depth, water use and permit options carried straight from the report.",
+      action: () => {
+        setActiveView("analysis");
+        scrollToContractors();
+      },
+    },
+    {
+      title: "Account sign-up: details first",
+      caption:
+        "Creating an account is detail-first. Users enter their name, email, password and account type, customer or drilling company. Google sign-in remains available as an optional second path. For this demo we continue as the seeded customer account, Amina Wanjiku.",
+      action: async () => {
+        setActiveView("analysis");
+        openAccountDialog("signup", "customer");
+        await sleepMs(1400);
+        setAccountDialogMode(null);
+      },
+    },
+    {
+      title: "Customer portal & live quote",
+      caption:
+        "The customer portal tracks every drilling request end to end: provider, area, target depth, estimated cost, and status progression from New, to Contacted, Site Visited, Quoted or Declined. We now submit a real quote request for the Karen site, so the record appears live in this portal, in the driller dashboard, and in the admin control plane.",
+      action: async () => {
+        let user = accountUser;
+        if (!user || user.role !== "customer") {
+          user = await signInDemoAccount("customer@hydroai.local", "CustomerPass2026!");
+          setAccountUser(user);
+        }
+        const payload = {
+          provider_id: "ridgeway",
+          provider_name: "Ridgeway Water & Drilling",
+          area_label: "Karen / Langata, Nairobi",
+          latitude: -1.32,
+          longitude: 36.71,
+          target_depth_m: 165,
+          water_use: "Domestic",
+          include_permits: true,
+          rate_per_m_kes: 5500,
+          parcel_id: "LR 209/12345",
+          site_notes: "Demo request from the guided walkthrough for the Karen rift edge site.",
+          site_snapshot: { source: "guided-demo" },
+        };
+        const savedQuote = await submitQuoteRequestToApi(payload, user);
+        setApplications((current) => [
+          savedQuote,
+          ...current.filter((item) => item.id !== savedQuote.id),
+        ]);
+        setAccountNotice("Guided demo submitted a live drilling quote request for Karen.");
+        setActiveView("customer");
+        demoTop();
+      },
+    },
+    {
+      title: "Driller portal",
+      caption:
+        "Switching to the drilling provider account: the driller portal manages the company profile, verification status, service areas, rigs and equipment, and quote requests assigned to the provider, with status updates and driller notes. Verification stays Pending until an administrator approves the licence record.",
+      action: async () => {
+        const provider = await signInDemoAccount("provider@hydroai.local", "ProviderPass2026!");
+        setAccountUser(provider);
+        setActiveView("provider");
+        setAccountNotice("");
+        demoTop();
+      },
+    },
+    {
+      title: "Evidence registry",
+      caption:
+        "The evidence registry gives every borehole claim a provenance trail. Each record lists its source type, such as a WRA record, pumping test or hydrogeological survey, its reference, and a review status: unreviewed, source supported, independently verified, or rejected. Independently verified evidence is what the platform treats as decision grade.",
+      action: () => {
+        setActiveView("evidence");
+        demoTop();
+      },
+    },
+    {
+      title: "AI advisor dashboard",
+      caption:
+        "The AI advisor dashboard hosts role based briefings: a hydrogeologist reviewing siting logic, a drilling engineer checking rigs and casing design, a procurement officer comparing contractor quotes, and a regulator checking permits. It chats against the same spatial engine that produced the Karen report.",
+      action: () => {
+        setActiveView("ai-dashboard");
+        demoTop();
+      },
+    },
+    {
+      title: "Water monitoring",
+      caption:
+        "Water monitoring tracks rainfall recharge, evapotranspiration and water balance telemetry for saved sites, so customers keep watching their borehole catchment after drilling decisions are made.",
+      action: () => {
+        setActiveView("water-monitoring");
+        demoTop();
+      },
+    },
+    {
+      title: "Admin control plane",
+      caption:
+        "Finally, the admin control plane. Administrators manage users and roles, boreholes, fault lines, drilling providers, quote requests, evidence review, platform settings and audit logs. The live quote submitted minutes ago is already visible here, and every administrator action is written to the audit trail.",
+      action: async () => {
+        const admin = await signInDemoAccount("admin@hydroai.local", "HydroAdmin2026!");
+        setAccountUser(admin);
+        setActiveView("admin");
+        setAccountNotice("");
+        demoTop();
+      },
+    },
+    {
+      title: "End of demo",
+      caption:
+        "That completes the HydroAI walkthrough: from satellite siting and aquifer feasibility, through evidence backed data, marketplace quoting, customer and driller portals, AI advisory, monitoring, and admin governance, all on one Postgres backed platform. Explore freely, or replay the guided demo at any time.",
+      action: async () => {
+        try {
+          await signOutAccount();
+        } catch {
+          // ignore
+        }
+        setAccountUser(null);
+        setApplications([]);
+        setActiveView("showcase");
+        demoTop();
+      },
+    },
+  ];
+
+  const demoStepsRef = React.useRef(demoSteps);
+  demoStepsRef.current = demoSteps;
+
+  const startGuidedDemo = async () => {
+    const token = ++demoTokenRef.current;
+    setDemoRunning(true);
+    setDemoPaused(false);
+    setDemoIndex(0);
+    let cursor = 0;
+    while (cursor < demoStepsRef.current.length) {
+      if (demoTokenRef.current !== token) return;
+      while (demoPausedRef.current) {
+        await sleepMs(350);
+        if (demoTokenRef.current !== token) return;
+      }
+      const step = demoStepsRef.current[cursor];
+      setDemoIndex(cursor);
+      setDemoTitle(step.title);
+      setDemoCaption(step.caption);
+      demoChime({ muted: demoMutedRef.current });
+      try {
+        await step.action?.();
+      } catch (err) {
+        console.warn("Guided demo step skipped:", err);
+      }
+      await narrateText(step.caption, { muted: demoMutedRef.current });
+      if (demoTokenRef.current !== token) return;
+      cursor += 1;
+      setDemoIndex(cursor);
+      await sleepMs(250);
+    }
+    stopGuidedDemo();
+  };
+
   return (
     <Suspense fallback={<div className="hydro-loading-state" role="status">Loading HydroAI workspace…</div>}>
     <div className={`hydro-app-shell ${activeView === "analysis" ? "is-analysis-view" : ""}`}>
+      <DemoBar
+        running={demoRunning}
+        paused={demoPaused}
+        index={demoIndex}
+        total={demoSteps.length}
+        title={demoTitle}
+        caption={demoCaption}
+        muted={demoMuted}
+        onStart={startGuidedDemo}
+        onPause={pauseGuidedDemo}
+        onResume={() => setDemoPaused(false)}
+        onStop={stopGuidedDemo}
+        onToggleMute={() => setDemoMuted((value) => !value)}
+      />
+
       {/* 3-ZONE TOP APPLICATION HEADER */}
       <header className="hydro-topbar">
         <button
@@ -2678,6 +2941,13 @@ export default function App() {
                     >
                       <Pickaxe size={16} /> Find Licensed Drillers
                     </button>
+                  <button
+                    type="button"
+                    className="hydro-cta-secondary"
+                    onClick={startGuidedDemo}
+                  >
+                    <Play size={16} /> Watch Guided Demo
+                  </button>
                   </div>
                 </div>
                 <div className="hydro-showcase-hero__media">
